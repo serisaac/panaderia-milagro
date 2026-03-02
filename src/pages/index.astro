@@ -1,17 +1,266 @@
 ---
-
+const accessToken = Astro.cookies.get('sb-access-token')
+if (accessToken) {
+  return Astro.redirect('/dashboard')
+}
 ---
 
-<html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panadería Milagro — Artesanal desde 1998</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --cream: #FAF6EF;
+      --gold: #C9963A;
+      --gold-light: #E8B96A;
+      --brown: #3D2314;
+      --brown-mid: #7A4522;
+      --brown-light: #B07040;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: 'Jost', sans-serif;
+      background: var(--brown);
+      color: var(--cream);
+      overflow: hidden;
+    }
+
+    .page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  position: relative;
+  padding: 2rem 2rem 5rem;
+}
+
+    /* Background radial glow */
+    .page::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 70% 60% at 50% 40%, rgba(201,150,58,0.2) 0%, transparent 70%),
+        radial-gradient(ellipse 40% 40% at 20% 80%, rgba(122,69,34,0.4) 0%, transparent 60%);
+    }
+
+    .grain {
+      position: absolute;
+      inset: 0;
+      opacity: 0.04;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E");
+      background-size: 180px;
+    }
+
+    /* Deco circles */
+    .circle {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid rgba(201,150,58,0.12);
+      pointer-events: none;
+    }
+    .c1 { width: 600px; height: 600px; top: 50%; left: 50%; transform: translate(-50%,-50%); }
+    .c2 { width: 400px; height: 400px; top: 50%; left: 50%; transform: translate(-50%,-50%); border-color: rgba(201,150,58,0.08); }
+    .c3 { width: 200px; height: 200px; top: 50%; left: 50%; transform: translate(-50%,-50%); border-color: rgba(201,150,58,0.06); }
+
+    /* Content */
+    .content {
+      position: relative;
+      z-index: 2;
+      animation: fadeUp 1s cubic-bezier(0.22,1,0.36,1) both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(40px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .icon {
+      font-size: 5rem;
+      display: block;
+      margin-bottom: 1.5rem;
+      animation: float 4s ease-in-out infinite;
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0) rotate(-3deg); }
+      50%       { transform: translateY(-15px) rotate(3deg); }
+    }
+
+    .eyebrow {
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.4em;
+      text-transform: uppercase;
+      color: var(--gold-light);
+      margin-bottom: 1rem;
+      animation: fadeUp 1s 0.1s cubic-bezier(0.22,1,0.36,1) both;
+    }
+
+    h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: clamp(3.5rem, 8vw, 6rem);
+      font-weight: 300;
+      line-height: 1;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.3rem;
+      animation: fadeUp 1s 0.2s cubic-bezier(0.22,1,0.36,1) both;
+    }
+
+    h1 span {
+      font-style: italic;
+      color: var(--gold-light);
+    }
+
+    .tagline {
+      font-size: 0.78rem;
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      color: rgba(250,246,239,0.4);
+      margin-bottom: 2.5rem;
+      animation: fadeUp 1s 0.3s cubic-bezier(0.22,1,0.36,1) both;
+    }
+
+    .divider {
+      width: 50px;
+      height: 1px;
+      background: var(--gold);
+      margin: 0 auto 2.5rem;
+      opacity: 0.5;
+      animation: fadeUp 1s 0.35s cubic-bezier(0.22,1,0.36,1) both;
+    }
+
+    .description {
+      font-family: 'Cormorant Garamond', serif;
+      font-style: italic;
+      font-size: 1.2rem;
+      font-weight: 300;
+      color: rgba(250,246,239,0.6);
+      max-width: 480px;
+      line-height: 1.7;
+      margin: 0 auto 3rem;
+      animation: fadeUp 1s 0.4s cubic-bezier(0.22,1,0.36,1) both;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 1rem;
+      justify-content: center;
+      flex-wrap: wrap;
+      animation: fadeUp 1s 0.5s cubic-bezier(0.22,1,0.36,1) both;
+    }
+
+    .btn {
+      padding: 0.9rem 2.5rem;
+      border-radius: 10px;
+      font-family: 'Jost', sans-serif;
+      font-size: 0.82rem;
+      font-weight: 500;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      text-decoration: none;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+
+    .btn-primary {
+      background: var(--gold);
+      color: var(--brown);
+      border: 1.5px solid var(--gold);
+    }
+
+    .btn-primary:hover {
+      background: var(--gold-light);
+      border-color: var(--gold-light);
+      transform: translateY(-3px);
+      box-shadow: 0 10px 30px rgba(201,150,58,0.3);
+    }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--cream);
+      border: 1.5px solid rgba(250,246,239,0.25);
+    }
+
+    .btn-outline:hover {
+      border-color: rgba(250,246,239,0.6);
+      transform: translateY(-3px);
+    }
+
+    /* Bottom products hint */
+    .products-hint {
+  display: flex;
+  gap: 1.5rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 2rem;
+  animation: fadeUp 1s 0.7s cubic-bezier(0.22,1,0.36,1) both;
+}
+.product-chip {
+  font-size: 0.68rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(250,246,239,0.45);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+    .product-chip::before {
+      content: '';
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--gold);
+      opacity: 0.5;
+    }
+
+    @media (max-width: 600px) {
+      html, body { overflow: auto; }
+      .page { height: auto; min-height: 100vh; padding: 4rem 1.5rem; }
+      .products-hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="grain"></div>
+    <div class="circle c1"></div>
+    <div class="circle c2"></div>
+    <div class="circle c3"></div>
+
+    <div class="content">
+      <span class="icon">🍞</span>
+      <p class="eyebrow">Bienvenido a</p>
+      <h1>Panadería<br><span>Milagro</span></h1>
+      <p class="tagline">Artesanal · Desde 1998 · Mazatlán</p>
+      <div class="divider"></div>
+      <p class="description">
+        Pan horneado con amor cada mañana.<br>
+        Ordena en línea, recoge sin espera o recíbelo en casa.
+      </p>
+     <div class="buttons">
+  <a href="/auth/register" class="btn btn-primary">Crear cuenta</a>
+  <a href="/auth/login" class="btn btn-outline">Iniciar sesión</a>
+</div>
+
+<div class="products-hint">
+  <span class="product-chip">Panes artesanales</span>
+  <span class="product-chip">Pasteles</span>
+  <span class="product-chip">Delivery</span>
+  <span class="product-chip">Pedidos online</span>
+</div>
+  </div>
+</body>
 </html>

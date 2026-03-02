@@ -1,0 +1,166 @@
+---
+const accessToken = Astro.cookies.get('sb-access-token')
+if (accessToken) {
+  return Astro.redirect('/dashboard')
+}
+const registered = Astro.url.searchParams.get('registered')
+---
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Iniciar Sesión — Panadería Milagro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --cream: #FAF6EF; --gold: #C9963A; --gold-light: #E8B96A;
+      --brown: #3D2314; --brown-mid: #7A4522; --brown-light: #B07040;
+      --shadow: rgba(61, 35, 20, 0.15);
+    }
+    html, body { height: 100%; font-family: 'Jost', sans-serif; background: var(--cream); overflow: hidden; }
+    .page { display: grid; grid-template-columns: 1fr 1fr; height: 100vh; }
+    .left { position: relative; background: var(--brown); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 3rem; overflow: hidden; }
+    .left::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 80% 60% at 30% 40%, rgba(201,150,58,0.25) 0%, transparent 70%), radial-gradient(ellipse 60% 80% at 70% 70%, rgba(122,69,34,0.4) 0%, transparent 60%); }
+    .grain { position: absolute; inset: 0; opacity: 0.04; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E"); background-size: 180px; }
+    .deco-circle { position: absolute; border-radius: 50%; border: 1px solid rgba(201,150,58,0.2); }
+    .deco-circle:nth-child(1) { width: 400px; height: 400px; top: -100px; left: -100px; }
+    .deco-circle:nth-child(2) { width: 280px; height: 280px; bottom: 60px; right: -60px; border-color: rgba(201,150,58,0.12); }
+    .deco-circle:nth-child(3) { width: 160px; height: 160px; bottom: 140px; right: 20px; border-color: rgba(201,150,58,0.08); }
+    .left-content { position: relative; z-index: 2; text-align: center; color: var(--cream); }
+    .bread-icon { font-size: 4rem; margin-bottom: 1.5rem; display: block; animation: float 4s ease-in-out infinite; }
+    @keyframes float { 0%, 100% { transform: translateY(0px) rotate(-3deg); } 50% { transform: translateY(-12px) rotate(3deg); } }
+    .brand-name { font-family: 'Cormorant Garamond', serif; font-size: 3.2rem; font-weight: 300; letter-spacing: 0.08em; line-height: 1.1; margin-bottom: 0.5rem; }
+    .brand-name span { color: var(--gold-light); font-style: italic; }
+    .brand-tagline { font-size: 0.78rem; font-weight: 300; letter-spacing: 0.35em; text-transform: uppercase; color: rgba(250,246,239,0.5); margin-bottom: 3rem; }
+    .left-quote { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 1.1rem; font-weight: 300; color: rgba(250,246,239,0.65); line-height: 1.7; max-width: 300px; }
+    .divider-gold { width: 40px; height: 1px; background: var(--gold); margin: 1.5rem auto; opacity: 0.6; }
+    .right { display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 3rem; background: var(--cream); position: relative; }
+    .right::before { content: ''; position: absolute; top: 0; right: 0; width: 200px; height: 200px; background: radial-gradient(circle at top right, rgba(201,150,58,0.08), transparent 70%); pointer-events: none; }
+    .form-container { width: 100%; max-width: 400px; animation: slideUp 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+    .form-header { margin-bottom: 2.5rem; }
+    .form-eyebrow { font-size: 0.72rem; font-weight: 500; letter-spacing: 0.3em; text-transform: uppercase; color: var(--gold); margin-bottom: 0.75rem; }
+    .form-title { font-family: 'Cormorant Garamond', serif; font-size: 2.6rem; font-weight: 300; color: var(--brown); line-height: 1.1; margin-bottom: 0.5rem; }
+    .form-subtitle { font-size: 0.88rem; color: var(--brown-light); font-weight: 300; }
+    .alert { padding: 0.9rem 1.2rem; border-radius: 8px; font-size: 0.84rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.6rem; }
+    .alert-success { background: rgba(201,150,58,0.1); color: var(--brown-mid); border: 1px solid rgba(201,150,58,0.3); }
+    .alert-error { background: rgba(200,50,50,0.07); color: #9B2020; border: 1px solid rgba(200,50,50,0.2); display: none; }
+    .field { margin-bottom: 1.4rem; }
+    label { display: block; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.15em; text-transform: uppercase; color: var(--brown-mid); margin-bottom: 0.5rem; }
+    .input-wrap { position: relative; }
+    .icon-left { position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--brown-light); font-size: 1rem; pointer-events: none; transition: color 0.3s; }
+    .input-wrap:focus-within .icon-left { color: var(--gold); }
+    input { width: 100%; padding: 0.85rem 1rem 0.85rem 2.8rem; background: white; border: 1.5px solid rgba(61,35,20,0.12); border-radius: 10px; font-family: 'Jost', sans-serif; font-size: 0.95rem; color: var(--brown); transition: border-color 0.3s, box-shadow 0.3s, background 0.3s; outline: none; }
+    input::placeholder { color: rgba(61,35,20,0.3); }
+    input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(201,150,58,0.1); background: #FFFDF8; }
+    .btn-primary { width: 100%; padding: 1rem; background: var(--brown); color: var(--cream); border: none; border-radius: 10px; font-family: 'Jost', sans-serif; font-size: 0.88rem; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; cursor: pointer; transition: background 0.3s, transform 0.2s, box-shadow 0.3s; position: relative; overflow: hidden; margin-top: 0.5rem; }
+    .btn-primary:hover { background: var(--brown-mid); transform: translateY(-2px); box-shadow: 0 8px 25px var(--shadow); }
+    .btn-primary:disabled { opacity: 0.7; cursor: not-allowed; transform: none; }
+    .form-footer { text-align: center; margin-top: 2rem; font-size: 0.85rem; color: var(--brown-light); }
+    .form-footer a { color: var(--gold); text-decoration: none; font-weight: 500; border-bottom: 1px solid transparent; transition: border-color 0.2s; }
+    .form-footer a:hover { border-color: var(--gold); }
+    .line-deco { display: flex; align-items: center; gap: 1rem; margin: 1.8rem 0; }
+    .line-deco::before, .line-deco::after { content: ''; flex: 1; height: 1px; background: rgba(61,35,20,0.1); }
+    .line-deco span { font-size: 0.75rem; color: rgba(61,35,20,0.3); letter-spacing: 0.15em; }
+    @media (max-width: 768px) { .page { grid-template-columns: 1fr; } .left { display: none; } .right { padding: 2rem 1.5rem; } html, body { overflow: auto; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="left">
+      <div class="grain"></div>
+      <div class="deco-circle"></div>
+      <div class="deco-circle"></div>
+      <div class="deco-circle"></div>
+      <div class="left-content">
+        <span class="bread-icon">🥐</span>
+        <h1 class="brand-name">Panadería<br><span>Milagro</span></h1>
+        <p class="brand-tagline">Artesanal · Desde 1998</p>
+        <div class="divider-gold"></div>
+        <p class="left-quote">"El aroma del pan recién horneado<br>es la bienvenida más cálida<br>que puede ofrecer un hogar."</p>
+      </div>
+    </div>
+
+    <div class="right">
+      <div class="form-container">
+        <div class="form-header">
+          <p class="form-eyebrow">Bienvenido de vuelta</p>
+          <h2 class="form-title">Iniciar<br>Sesión</h2>
+          <p class="form-subtitle">Accede a tu cuenta para continuar</p>
+        </div>
+
+        {registered && (
+          <div class="alert alert-success">✓ &nbsp;Cuenta creada exitosamente. Inicia sesión.</div>
+        )}
+
+        <div id="errorMsg" class="alert alert-error"></div>
+
+        <form id="loginForm">
+          <div class="field">
+            <label for="email">Correo electrónico</label>
+            <div class="input-wrap">
+              <span class="icon-left">✉</span>
+              <input type="email" id="email" name="email" placeholder="tu@correo.com" required autocomplete="email" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="password">Contraseña</label>
+            <div class="input-wrap">
+              <span class="icon-left">🔒</span>
+              <input type="password" id="password" name="password" placeholder="••••••••" required autocomplete="current-password" />
+            </div>
+          </div>
+          <button type="submit" id="submitBtn" class="btn-primary">Entrar a mi cuenta</button>
+        </form>
+
+        <div class="line-deco"><span>¿nuevo por aquí?</span></div>
+        <p class="form-footer">¿No tienes cuenta? <a href="/auth/register">Créala ahora</a></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    import { createClient } from '@supabase/supabase-js'
+
+    const supabase = createClient(
+      import.meta.env.PUBLIC_SUPABASE_URL,
+      import.meta.env.PUBLIC_SUPABASE_ANON_KEY
+    )
+
+    const form = document.getElementById('loginForm') as HTMLFormElement
+    const btn = document.getElementById('submitBtn') as HTMLButtonElement
+    const errorMsg = document.getElementById('errorMsg') as HTMLDivElement
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      btn.disabled = true
+      btn.textContent = 'Verificando...'
+      errorMsg.style.display = 'none'
+
+      const email = (document.getElementById('email') as HTMLInputElement).value
+      const password = (document.getElementById('password') as HTMLInputElement).value
+
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+
+      if (error) {
+        errorMsg.textContent = '✕  Correo o contraseña incorrectos.'
+        errorMsg.style.display = 'flex'
+        btn.disabled = false
+        btn.textContent = 'Entrar a mi cuenta'
+        return
+      }
+
+      // Guardar tokens en cookies
+      document.cookie = `sb-access-token=${data.session.access_token}; path=/; max-age=3600; SameSite=Strict`
+      document.cookie = `sb-refresh-token=${data.session.refresh_token}; path=/; max-age=86400; SameSite=Strict`
+
+      window.location.href = '/dashboard'
+    })
+  </script>
+</body>
+</html>

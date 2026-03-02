@@ -1,0 +1,695 @@
+---
+// src/pages/dashboard/orders.astro
+import { createClient } from '@supabase/supabase-js';
+
+const _url = import.meta.env.PUBLIC_SUPABASE_URL as string;
+const _key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
+const supabase = createClient(_url, _key);
+
+const accessToken = Astro.cookies.get('sb-access-token')?.value;
+let user = null;
+if (accessToken) {
+  const { data } = await supabase.auth.getUser(accessToken);
+  user = data?.user ?? null;
+}
+if (!user) return Astro.redirect('/auth/login');
+
+const { data: profile } = await supabase
+  .from('profiles')
+  .select('full_name, role')
+  .eq('id', user.id)
+  .single();
+
+const role = profile?.role ?? 'cliente';
+const canEdit = role === 'admin' || role === 'empleado';
+
+interface Order {
+  id: string;
+  customer_id: string | null;
+  employee_id: string | null;
+  status: string;
+  delivery_type: string | null;
+  delivery_address: string | null;
+  total: number;
+  notes: string | null;
+  created_at: string;
+  profiles?: { full_name: string | null; email?: string | null } | null;
+}
+
+// Clientes solo ven sus propios pedidos
+let query = supabase
+  .from('orders')
+  .select('*, profiles!orders_customer_id_fkey(full_name)')
+  .order('created_at', { ascending: false });
+
+if (role === 'cliente') {
+  query = query.eq('customer_id', user.id) as any;
+}
+
+const { data: orders } = await query;
+
+// Stats
+const total = orders?.length ?? 0;
+const pendiente = orders?.filter((o: any) => o.status === 'pendiente').length ?? 0;
+const preparando = orders?.filter((o: any) => o.status === 'preparando').length ?? 0;
+const listo = orders?.filter((o: any) => o.status === 'listo').length ?? 0;
+const entregado = orders?.filter((o: any) => o.status === 'entregado').length ?? 0;
+const cancelado = orders?.filter((o: any) => o.status === 'cancelado').length ?? 0;
+
+const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0];
+---
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pedidos — Panadería Milagro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --cafe-oscuro: #2C1810; --cafe-medio: #5C3317; --cafe-suave: #8B6914;
+      --dorado: #C9973A; --dorado-claro: #E8C97A;
+      --crema: #FDF6EC; --crema-oscura: #F5E8D0; --crema-borde: #EDD9B0;
+      --texto-oscuro: #1A0F08; --texto-medio: #5C3D1E; --texto-suave: #9B7B4A;
+      --sidebar-w: 260px; --t: 0.25s cubic-bezier(0.4,0,0.2,1);
+    }
+    html, body { height: 100%; font-family: 'Jost', sans-serif; background: var(--crema); color: var(--texto-oscuro); -webkit-font-smoothing: antialiased; }
+    .layout { display: flex; min-height: 100vh; }
+
+    /* SIDEBAR */
+    .sidebar { width: var(--sidebar-w); background: var(--cafe-oscuro); position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; display: flex; flex-direction: column; overflow: hidden; }
+    .sidebar::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 120% 60% at 50% -10%, rgba(201,151,58,0.18) 0%, transparent 60%); pointer-events: none; }
+    .sidebar-logo { padding: 2rem 1.75rem 1.5rem; border-bottom: 1px solid rgba(201,151,58,0.2); }
+    .logo-icon { width: 42px; height: 42px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); border-radius: 12px; display: flex; align-items: center; justify-content: center; margin-bottom: 0.75rem; box-shadow: 0 4px 16px rgba(201,151,58,0.35); }
+    .logo-icon svg { width: 22px; height: 22px; color: var(--cafe-oscuro); }
+    .sidebar-logo h1 { font-family: 'Cormorant Garamond', serif; font-size: 1.35rem; font-weight: 600; color: var(--crema); letter-spacing: 0.02em; }
+    .sidebar-logo p { font-size: 0.7rem; font-weight: 300; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dorado-claro); margin-top: 0.15rem; opacity: 0.8; }
+    .sidebar-nav { flex: 1; padding: 1.25rem 0.75rem; overflow-y: auto; scrollbar-width: none; }
+    .sidebar-nav::-webkit-scrollbar { display: none; }
+    .nav-label { font-size: 0.62rem; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(201,151,58,0.5); font-weight: 500; padding: 0.5rem 1rem 0.4rem; }
+    .nav-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 1rem; border-radius: 10px; color: rgba(253,246,236,0.65); text-decoration: none; font-size: 0.875rem; font-weight: 400; transition: all var(--t); margin-bottom: 0.15rem; position: relative; }
+    .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.7; transition: opacity var(--t); }
+    .nav-item:hover { background: rgba(201,151,58,0.1); color: var(--dorado-claro); }
+    .nav-item:hover svg { opacity: 1; }
+    .nav-item.active { background: linear-gradient(135deg, rgba(201,151,58,0.2), rgba(201,151,58,0.08)); color: var(--dorado-claro); font-weight: 500; }
+    .nav-item.active svg { opacity: 1; color: var(--dorado); }
+    .nav-item.active::before { content: ''; position: absolute; left: 0; top: 20%; bottom: 20%; width: 3px; background: var(--dorado); border-radius: 0 2px 2px 0; }
+    .sidebar-footer { padding: 1rem 0.75rem 1.5rem; border-top: 1px solid rgba(201,151,58,0.15); }
+    .user-card { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; border-radius: 10px; background: rgba(201,151,58,0.07); margin-bottom: 0.5rem; }
+    .user-avatar { width: 36px; height: 36px; background: linear-gradient(135deg, var(--dorado), var(--cafe-suave)); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'Cormorant Garamond', serif; font-size: 1rem; font-weight: 600; color: var(--crema); flex-shrink: 0; }
+    .user-name { font-size: 0.8rem; font-weight: 500; color: var(--crema); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-role { font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dorado-claro); opacity: 0.75; }
+    .logout-btn { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.55rem 0.75rem; background: transparent; border: 1px solid rgba(201,151,58,0.15); border-radius: 8px; color: rgba(253,246,236,0.5); font-family: 'Jost', sans-serif; font-size: 0.775rem; cursor: pointer; transition: all var(--t); }
+    .logout-btn svg { width: 14px; height: 14px; }
+    .logout-btn:hover { background: rgba(180,60,40,0.15); border-color: rgba(180,60,40,0.3); color: #E88; }
+
+    /* MAIN */
+    .main { margin-left: var(--sidebar-w); flex: 1; display: flex; flex-direction: column; }
+    .topbar { height: 64px; background: var(--crema); border-bottom: 1px solid var(--crema-borde); display: flex; align-items: center; justify-content: space-between; padding: 0 2rem; position: sticky; top: 0; z-index: 50; }
+    .breadcrumb { font-size: 0.8rem; color: var(--texto-suave); display: flex; align-items: center; gap: 0.4rem; }
+    .breadcrumb a { color: var(--texto-suave); text-decoration: none; }
+    .breadcrumb a:hover { color: var(--dorado); }
+    .breadcrumb span { color: var(--texto-oscuro); font-weight: 500; }
+
+    /* CONTENT */
+    .content { padding: 2.5rem 2rem; flex: 1; }
+    .page-header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 2rem; gap: 1rem; }
+    .page-eyebrow { font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dorado); font-weight: 500; margin-bottom: 0.3rem; }
+    .page-title { font-family: 'Cormorant Garamond', serif; font-size: 2.25rem; font-weight: 500; color: var(--cafe-oscuro); line-height: 1.1; }
+
+    .btn-primary { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.7rem 1.4rem; background: var(--cafe-oscuro); color: var(--dorado-claro); border: none; border-radius: 10px; font-family: 'Jost', sans-serif; font-size: 0.85rem; font-weight: 500; letter-spacing: 0.03em; cursor: pointer; transition: all var(--t); text-decoration: none; }
+    .btn-primary svg { width: 16px; height: 16px; }
+    .btn-primary:hover { background: var(--cafe-medio); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(44,24,16,0.25); }
+
+    /* STATS */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .stat-card { background: white; border: 1px solid var(--crema-borde); border-radius: 14px; padding: 1.1rem 1.25rem; display: flex; align-items: center; gap: 0.85rem; transition: transform var(--t); animation: fadeUp 0.4s both; }
+    .stat-card:hover { transform: translateY(-2px); }
+    .stat-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .stat-info {}
+    .stat-value { font-family: 'Cormorant Garamond', serif; font-size: 1.75rem; font-weight: 600; color: var(--cafe-oscuro); line-height: 1; }
+    .stat-label { font-size: 0.72rem; color: var(--texto-suave); letter-spacing: 0.04em; margin-top: 0.1rem; }
+
+    /* TOOLBAR */
+    .toolbar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+    .search-wrap { position: relative; flex: 1; min-width: 220px; max-width: 340px; }
+    .search-wrap svg { position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--texto-suave); pointer-events: none; }
+    .search-input { width: 100%; padding: 0.6rem 0.85rem 0.6rem 2.4rem; border: 1px solid var(--crema-borde); border-radius: 9px; background: white; font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--texto-oscuro); transition: all var(--t); }
+    .search-input:focus { outline: none; border-color: var(--dorado); box-shadow: 0 0 0 3px rgba(201,151,58,0.12); }
+    .search-input::placeholder { color: var(--texto-suave); }
+    .filter-select { padding: 0.6rem 0.9rem; border: 1px solid var(--crema-borde); border-radius: 9px; background: white; font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--texto-oscuro); cursor: pointer; transition: all var(--t); }
+    .filter-select:focus { outline: none; border-color: var(--dorado); }
+
+    /* ORDERS TABLE */
+    .table-wrap { background: white; border: 1px solid var(--crema-borde); border-radius: 16px; overflow: hidden; }
+    .orders-table { width: 100%; border-collapse: collapse; }
+    .orders-table th { padding: 0.85rem 1.25rem; text-align: left; font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-suave); font-weight: 500; background: var(--crema); border-bottom: 1px solid var(--crema-borde); white-space: nowrap; }
+    .orders-table td { padding: 1rem 1.25rem; border-bottom: 1px solid var(--crema-borde); font-size: 0.875rem; color: var(--texto-medio); vertical-align: middle; }
+    .orders-table tr:last-child td { border-bottom: none; }
+    .orders-table tr:hover td { background: var(--crema); cursor: pointer; }
+
+    .order-id { font-family: 'Cormorant Garamond', serif; font-size: 1rem; font-weight: 600; color: var(--cafe-oscuro); }
+    .order-customer { font-weight: 500; color: var(--cafe-oscuro); }
+    .order-total { font-family: 'Cormorant Garamond', serif; font-size: 1.1rem; font-weight: 600; color: var(--cafe-oscuro); }
+
+    /* STATUS BADGES */
+    .status-badge { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+    .status-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.7; }
+    .s-pendiente   { background: rgba(232,201,122,0.2); color: #8B6914; border: 1px solid rgba(232,201,122,0.4); }
+    .s-preparando  { background: rgba(91,140,90,0.12); color: #3A7A39; border: 1px solid rgba(91,140,90,0.25); }
+    .s-listo       { background: rgba(58,122,170,0.12); color: #1A5A9A; border: 1px solid rgba(58,122,170,0.25); }
+    .s-entregado   { background: rgba(44,24,16,0.08); color: #5C3317; border: 1px solid rgba(44,24,16,0.15); }
+    .s-cancelado   { background: rgba(176,80,80,0.1); color: #9A3A3A; border: 1px solid rgba(176,80,80,0.2); }
+
+    .delivery-badge { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; color: var(--texto-suave); }
+    .delivery-badge svg { width: 13px; height: 13px; }
+
+    .action-btn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--crema-borde); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--texto-suave); transition: all var(--t); }
+    .action-btn svg { width: 13px; height: 13px; }
+    .action-btn:hover { background: var(--crema-oscura); color: var(--cafe-oscuro); border-color: var(--dorado); }
+    .action-btn.delete:hover { background: rgba(176,80,80,0.1); color: #9A3A3A; border-color: rgba(176,80,80,0.3); }
+    .td-actions { display: flex; gap: 0.35rem; }
+
+    /* EMPTY */
+    .empty-state { text-align: center; padding: 5rem 2rem; }
+    .empty-icon { width: 72px; height: 72px; background: var(--crema-oscura); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1.5rem; }
+    .empty-icon svg { width: 32px; height: 32px; color: var(--texto-suave); }
+    .empty-state h3 { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-weight: 500; color: var(--cafe-oscuro); margin-bottom: 0.5rem; }
+    .empty-state p { font-size: 0.875rem; color: var(--texto-suave); }
+
+    /* MODAL */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(28,14,8,0.55); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1.5rem; opacity: 0; pointer-events: none; transition: opacity var(--t); }
+    .modal-overlay.open { opacity: 1; pointer-events: all; }
+    .modal { background: var(--crema); border-radius: 20px; width: 100%; max-width: 580px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 80px rgba(28,14,8,0.3); transform: translateY(16px) scale(0.98); transition: transform var(--t); }
+    .modal-overlay.open .modal { transform: translateY(0) scale(1); }
+    .modal-header { padding: 1.75rem 2rem 1.25rem; border-bottom: 1px solid var(--crema-borde); display: flex; align-items: center; justify-content: space-between; }
+    .modal-title { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-weight: 600; color: var(--cafe-oscuro); }
+    .modal-close { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--crema-borde); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--texto-suave); transition: all var(--t); }
+    .modal-close:hover { background: var(--crema-oscura); }
+    .modal-close svg { width: 16px; height: 16px; }
+    .modal-body { padding: 1.5rem 2rem 2rem; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .form-group { margin-bottom: 1.15rem; }
+    .form-group.full { grid-column: 1/-1; }
+    .form-label { display: block; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-medio); margin-bottom: 0.45rem; }
+    .form-input, .form-select, .form-textarea { width: 100%; padding: 0.7rem 0.9rem; border: 1px solid var(--crema-borde); border-radius: 10px; background: white; font-family: 'Jost', sans-serif; font-size: 0.875rem; color: var(--texto-oscuro); transition: all var(--t); }
+    .form-input:focus, .form-select:focus, .form-textarea:focus { outline: none; border-color: var(--dorado); box-shadow: 0 0 0 3px rgba(201,151,58,0.12); }
+    .form-textarea { resize: vertical; min-height: 70px; }
+    .modal-footer { display: flex; gap: 0.75rem; justify-content: flex-end; padding-top: 1rem; border-top: 1px solid var(--crema-borde); margin-top: 0.5rem; }
+    .btn-secondary { padding: 0.65rem 1.2rem; border: 1px solid var(--crema-borde); border-radius: 10px; background: transparent; font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--texto-medio); cursor: pointer; transition: all var(--t); }
+    .btn-secondary:hover { background: var(--crema-oscura); }
+
+    /* ORDER DETAIL MODAL */
+    .detail-section { margin-bottom: 1.5rem; }
+    .detail-section-title { font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dorado); font-weight: 500; margin-bottom: 0.75rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--crema-borde); }
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .detail-item {}
+    .detail-label { font-size: 0.72rem; color: var(--texto-suave); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 0.2rem; }
+    .detail-value { font-size: 0.9rem; color: var(--cafe-oscuro); font-weight: 500; }
+
+    /* STATUS SELECT COLORS */
+    .status-select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239B7B4A' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 0.75rem center; padding-right: 2.5rem; }
+
+    /* DELETE */
+    .delete-overlay { position: fixed; inset: 0; background: rgba(28,14,8,0.55); backdrop-filter: blur(4px); z-index: 300; display: flex; align-items: center; justify-content: center; padding: 1.5rem; opacity: 0; pointer-events: none; transition: opacity var(--t); }
+    .delete-overlay.open { opacity: 1; pointer-events: all; }
+    .delete-modal { background: var(--crema); border-radius: 16px; padding: 2rem; max-width: 400px; width: 100%; text-align: center; box-shadow: 0 24px 80px rgba(28,14,8,0.3); transform: scale(0.95); transition: transform var(--t); }
+    .delete-overlay.open .delete-modal { transform: scale(1); }
+    .delete-icon { width: 56px; height: 56px; background: rgba(176,80,80,0.1); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; }
+    .delete-icon svg { width: 24px; height: 24px; color: #9A3A3A; }
+    .delete-modal h3 { font-family: 'Cormorant Garamond', serif; font-size: 1.35rem; font-weight: 600; color: var(--cafe-oscuro); margin-bottom: 0.5rem; }
+    .delete-modal p { font-size: 0.85rem; color: var(--texto-suave); margin-bottom: 1.5rem; line-height: 1.5; }
+    .delete-actions { display: flex; gap: 0.75rem; }
+    .btn-danger { flex: 1; padding: 0.7rem; border: none; border-radius: 10px; background: #9A3A3A; color: white; font-family: 'Jost', sans-serif; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: all var(--t); }
+    .btn-danger:hover { background: #7A2A2A; }
+
+    /* TOAST */
+    .toast { position: fixed; bottom: 2rem; right: 2rem; background: var(--cafe-oscuro); color: var(--crema); padding: 0.85rem 1.25rem; border-radius: 12px; font-size: 0.85rem; box-shadow: 0 8px 32px rgba(28,14,8,0.25); display: flex; align-items: center; gap: 0.6rem; z-index: 400; transform: translateY(8px); opacity: 0; transition: all var(--t); pointer-events: none; }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast svg { width: 16px; height: 16px; color: var(--dorado); flex-shrink: 0; }
+
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4" stroke-linecap="round"/><circle cx="12" cy="14" r="2" fill="currentColor" stroke="none"/></svg>
+      </div>
+      <h1>Panadería Milagro</h1>
+      <p>Artesanal desde 1985</p>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-label">Navegación</div>
+      <a href="/dashboard" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>Inicio</a>
+      <a href="/dashboard/orders" class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>Pedidos</a>
+      <a href="/dashboard/products" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>Productos</a>
+      <a href="/dashboard/inventory" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>Inventario</a>
+      <a href="/dashboard/deliveries" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas</a>
+      {(role === 'admin' || role === 'empleado') && (
+        <a href="/dashboard/categories" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>Categorías</a>
+      )}
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-avatar">{firstName?.[0]?.toUpperCase()}</div>
+        <div>
+          <div class="user-name">{profile?.full_name ?? user.email}</div>
+          <div class="user-role">{role}</div>
+        </div>
+      </div>
+      <button class="logout-btn" id="logout-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+        Cerrar sesión
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+    <header class="topbar">
+      <div class="breadcrumb">
+        <a href="/dashboard">Panadería Milagro</a>
+        <span>›</span>
+        <span>Pedidos</span>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <p class="page-eyebrow">✦ Gestión de pedidos</p>
+          <h1 class="page-title">Pedidos</h1>
+        </div>
+        {canEdit && (
+          <button class="btn-primary" id="btn-new-order">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            Nuevo pedido
+          </button>
+        )}
+      </div>
+
+      <!-- STATS -->
+      <div class="stats-grid">
+        <div class="stat-card" style="animation-delay:0.05s">
+          <span class="stat-dot" style="background:var(--dorado)"></span>
+          <div class="stat-info"><div class="stat-value">{total}</div><div class="stat-label">Total</div></div>
+        </div>
+        <div class="stat-card" style="animation-delay:0.1s">
+          <span class="stat-dot" style="background:#C9973A"></span>
+          <div class="stat-info"><div class="stat-value">{pendiente}</div><div class="stat-label">Pendientes</div></div>
+        </div>
+        <div class="stat-card" style="animation-delay:0.15s">
+          <span class="stat-dot" style="background:#3A7A39"></span>
+          <div class="stat-info"><div class="stat-value">{preparando}</div><div class="stat-label">Preparando</div></div>
+        </div>
+        <div class="stat-card" style="animation-delay:0.2s">
+          <span class="stat-dot" style="background:#1A5A9A"></span>
+          <div class="stat-info"><div class="stat-value">{listo}</div><div class="stat-label">Listos</div></div>
+        </div>
+        <div class="stat-card" style="animation-delay:0.25s">
+          <span class="stat-dot" style="background:#5C3317"></span>
+          <div class="stat-info"><div class="stat-value">{entregado}</div><div class="stat-label">Entregados</div></div>
+        </div>
+        <div class="stat-card" style="animation-delay:0.3s">
+          <span class="stat-dot" style="background:#9A3A3A"></span>
+          <div class="stat-info"><div class="stat-value">{cancelado}</div><div class="stat-label">Cancelados</div></div>
+        </div>
+      </div>
+
+      <!-- TOOLBAR -->
+      <div class="toolbar">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          <input type="text" class="search-input" id="search-input" placeholder="Buscar pedido..." />
+        </div>
+        <select class="filter-select" id="filter-status">
+          <option value="">Todos los estados</option>
+          <option value="pendiente">Pendiente</option>
+          <option value="preparando">Preparando</option>
+          <option value="listo">Listo</option>
+          <option value="entregado">Entregado</option>
+          <option value="cancelado">Cancelado</option>
+        </select>
+        <select class="filter-select" id="filter-delivery">
+          <option value="">Tipo de entrega</option>
+          <option value="domicilio">Domicilio</option>
+          <option value="recoleccion">Recolección</option>
+        </select>
+      </div>
+
+      <!-- EMPTY STATE -->
+      {(!orders || orders.length === 0) && (
+        <div class="empty-state">
+          <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg></div>
+          <h3>Sin pedidos aún</h3>
+          <p>Los pedidos aparecerán aquí cuando los clientes realicen compras.</p>
+        </div>
+      )}
+
+      <!-- TABLE -->
+      {orders && orders.length > 0 && (
+        <div class="table-wrap">
+          <table class="orders-table" id="orders-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Cliente</th>
+                <th>Estado</th>
+                <th>Entrega</th>
+                <th>Total</th>
+                <th>Fecha</th>
+                {canEdit ? <th>Acciones</th> : null}
+              </tr>
+            </thead>
+            <tbody id="table-body">
+              {orders.map((order: any, i: number) => (
+                <tr
+                  data-id={order.id}
+                  data-status={order.status}
+                  data-delivery={order.delivery_type ?? ''}
+                  data-customer={order.profiles?.full_name ?? ''}
+                  data-total={order.total}
+                  data-address={order.delivery_address ?? ''}
+                  data-notes={order.notes ?? ''}
+                  data-created={order.created_at}
+                  style={`animation-delay:${i * 0.03}s`}
+                >
+                  <td><span class="order-id">#{order.id.slice(-6).toUpperCase()}</span></td>
+                  <td><span class="order-customer">{order.profiles?.full_name ?? 'Cliente'}</span></td>
+                  <td>
+                    <span class={`status-badge s-${order.status}`}>{order.status}</span>
+                  </td>
+                  <td>
+                    <span class="delivery-badge">
+                      {order.delivery_type === 'domicilio'
+                        ? <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>Domicilio</>
+                        : <><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12V22H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"/></svg>Recolección</>
+                      }
+                    </span>
+                  </td>
+                  <td><span class="order-total">${Number(order.total).toFixed(2)}</span></td>
+                  <td>{new Date(order.created_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                  {canEdit ? (
+                    <td>
+                      <div class="td-actions">
+                        <button class="action-btn btn-view" title="Ver detalle">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                        <button class="action-btn btn-edit" title="Cambiar estado">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        </button>
+                        <button class="action-btn delete btn-delete" title="Cancelar pedido">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+                        </button>
+                      </div>
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </main>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal-overlay" id="detail-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title" id="detail-title">Pedido #</h2>
+      <button class="modal-close" id="detail-close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="detail-section">
+        <div class="detail-section-title">Información del pedido</div>
+        <div class="detail-grid">
+          <div class="detail-item"><div class="detail-label">Estado</div><div class="detail-value" id="d-status"></div></div>
+          <div class="detail-item"><div class="detail-label">Cliente</div><div class="detail-value" id="d-customer"></div></div>
+          <div class="detail-item"><div class="detail-label">Tipo de entrega</div><div class="detail-value" id="d-delivery"></div></div>
+          <div class="detail-item"><div class="detail-label">Total</div><div class="detail-value" id="d-total"></div></div>
+          <div class="detail-item full" style="grid-column:1/-1"><div class="detail-label">Dirección</div><div class="detail-value" id="d-address"></div></div>
+          <div class="detail-item full" style="grid-column:1/-1"><div class="detail-label">Notas</div><div class="detail-value" id="d-notes"></div></div>
+          <div class="detail-item"><div class="detail-label">Fecha</div><div class="detail-value" id="d-date"></div></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="detail-close-btn">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT STATUS MODAL -->
+<div class="modal-overlay" id="edit-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title">Actualizar pedido</h2>
+      <button class="modal-close" id="edit-close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="editing-id" />
+      <div class="form-row">
+        <div class="form-group full">
+          <label class="form-label" for="f-status">Estado del pedido</label>
+          <select class="form-select status-select" id="f-status">
+            <option value="pendiente">Pendiente</option>
+            <option value="preparando">Preparando</option>
+            <option value="listo">Listo para entrega</option>
+            <option value="entregado">Entregado</option>
+            <option value="cancelado">Cancelado</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="f-notes">Notas internas</label>
+          <textarea class="form-textarea" id="f-notes" placeholder="Notas sobre el pedido..."></textarea>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="f-total">Total (MXN)</label>
+          <input type="number" class="form-input" id="f-total" min="0" step="0.01" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="edit-cancel">Cancelar</button>
+        <button class="btn-primary" id="btn-save-order">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+          Guardar cambios
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- DELETE CONFIRM -->
+<div class="delete-overlay" id="delete-overlay">
+  <div class="delete-modal">
+    <div class="delete-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg></div>
+    <h3>¿Cancelar pedido?</h3>
+    <p id="delete-msg">El pedido será marcado como cancelado.</p>
+    <div class="delete-actions">
+      <button class="btn-secondary" id="delete-cancel">No, mantener</button>
+      <button class="btn-danger" id="delete-confirm">Sí, cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- NEW ORDER MODAL -->
+<div class="modal-overlay" id="new-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title">Nuevo pedido</h2>
+      <button class="modal-close" id="new-close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="n-delivery">Tipo de entrega</label>
+          <select class="form-select" id="n-delivery">
+            <option value="recoleccion">Recolección en tienda</option>
+            <option value="domicilio">Entrega a domicilio</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="n-total">Total (MXN)</label>
+          <input type="number" class="form-input" id="n-total" min="0" step="0.01" placeholder="0.00" />
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="n-address">Dirección de entrega</label>
+          <input type="text" class="form-input" id="n-address" placeholder="Solo para entregas a domicilio" />
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="n-notes">Notas</label>
+          <textarea class="form-textarea" id="n-notes" placeholder="Instrucciones especiales..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="new-cancel">Cancelar</button>
+        <button class="btn-primary" id="btn-create-order">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Crear pedido
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+  <span id="toast-msg">Guardado</span>
+</div>
+
+<script define:vars={{ supabaseUrl: import.meta.env.PUBLIC_SUPABASE_URL, supabaseKey: import.meta.env.PUBLIC_SUPABASE_ANON_KEY, currentUserId: user?.id }}>
+(async () => {
+  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  const supabase = createClient(supabaseUrl, supabaseKey);
+
+  function showToast(msg, isError = false) {
+    const t = document.getElementById('toast');
+    document.getElementById('toast-msg').textContent = msg;
+    t.style.background = isError ? '#7A2A2A' : '';
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  // Logout
+  document.getElementById('logout-btn')?.addEventListener('click', () => {
+    document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
+    document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+    window.location.href = '/auth/login';
+  });
+
+  // Search & filter
+  function applyFilters() {
+    const q = document.getElementById('search-input').value.toLowerCase();
+    const status = document.getElementById('filter-status').value;
+    const delivery = document.getElementById('filter-delivery').value;
+    document.querySelectorAll('#table-body tr').forEach(row => {
+      const customer = (row.dataset.customer ?? '').toLowerCase();
+      const id = (row.dataset.id ?? '').toLowerCase();
+      const matchQ = !q || customer.includes(q) || id.includes(q);
+      const matchStatus = !status || row.dataset.status === status;
+      const matchDelivery = !delivery || row.dataset.delivery === delivery;
+      row.style.display = matchQ && matchStatus && matchDelivery ? '' : 'none';
+    });
+  }
+  document.getElementById('search-input')?.addEventListener('input', applyFilters);
+  document.getElementById('filter-status')?.addEventListener('change', applyFilters);
+  document.getElementById('filter-delivery')?.addEventListener('change', applyFilters);
+
+  // DETAIL MODAL
+  const detailOverlay = document.getElementById('detail-overlay');
+  function openDetail(row) {
+    document.getElementById('detail-title').textContent = `Pedido #${row.dataset.id.slice(-6).toUpperCase()}`;
+    document.getElementById('d-status').innerHTML = `<span class="status-badge s-${row.dataset.status}">${row.dataset.status}</span>`;
+    document.getElementById('d-customer').textContent = row.dataset.customer || 'Cliente';
+    document.getElementById('d-delivery').textContent = row.dataset.delivery || '—';
+    document.getElementById('d-total').textContent = `$${Number(row.dataset.total).toFixed(2)}`;
+    document.getElementById('d-address').textContent = row.dataset.address || 'No especificada';
+    document.getElementById('d-notes').textContent = row.dataset.notes || 'Sin notas';
+    document.getElementById('d-date').textContent = new Date(row.dataset.created).toLocaleDateString('es-MX', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    detailOverlay.classList.add('open');
+  }
+  document.getElementById('detail-close')?.addEventListener('click', () => detailOverlay.classList.remove('open'));
+  document.getElementById('detail-close-btn')?.addEventListener('click', () => detailOverlay.classList.remove('open'));
+  detailOverlay?.addEventListener('click', e => { if (e.target === detailOverlay) detailOverlay.classList.remove('open'); });
+
+  // View button
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.btn-view');
+    if (!btn) return;
+    const row = btn.closest('tr');
+    if (row) openDetail(row);
+  });
+
+  // Row click → detail
+  document.querySelectorAll('#table-body tr').forEach(row => {
+    row.addEventListener('click', e => {
+      if (e.target.closest('.action-btn')) return;
+      openDetail(row);
+    });
+  });
+
+  // EDIT MODAL
+  const editOverlay = document.getElementById('edit-overlay');
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.btn-edit');
+    if (!btn) return;
+    const row = btn.closest('tr');
+    if (!row) return;
+    document.getElementById('editing-id').value = row.dataset.id;
+    document.getElementById('f-status').value = row.dataset.status;
+    document.getElementById('f-notes').value = row.dataset.notes;
+    document.getElementById('f-total').value = row.dataset.total;
+    editOverlay.classList.add('open');
+  });
+  document.getElementById('edit-close')?.addEventListener('click', () => editOverlay.classList.remove('open'));
+  document.getElementById('edit-cancel')?.addEventListener('click', () => editOverlay.classList.remove('open'));
+
+  document.getElementById('btn-save-order')?.addEventListener('click', async () => {
+    const id = document.getElementById('editing-id').value;
+    const { error } = await supabase.from('orders').update({
+      status: document.getElementById('f-status').value,
+      notes: document.getElementById('f-notes').value || null,
+      total: parseFloat(document.getElementById('f-total').value) || 0,
+    }).eq('id', id);
+    if (error) { showToast('Error: ' + error.message, true); return; }
+    showToast('Pedido actualizado ✓');
+    editOverlay.classList.remove('open');
+    setTimeout(() => window.location.reload(), 800);
+  });
+
+  // DELETE (cancel)
+  let pendingDeleteId = null;
+  const deleteOverlay = document.getElementById('delete-overlay');
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.btn-delete');
+    if (!btn) return;
+    const row = btn.closest('tr');
+    pendingDeleteId = row?.dataset.id;
+    document.getElementById('delete-msg').textContent = `Pedido #${pendingDeleteId?.slice(-6).toUpperCase()} será marcado como cancelado.`;
+    deleteOverlay.classList.add('open');
+  });
+  document.getElementById('delete-cancel')?.addEventListener('click', () => { deleteOverlay.classList.remove('open'); pendingDeleteId = null; });
+  document.getElementById('delete-confirm')?.addEventListener('click', async () => {
+    if (!pendingDeleteId) return;
+    const { error } = await supabase.from('orders').update({ status: 'cancelado' }).eq('id', pendingDeleteId);
+    deleteOverlay.classList.remove('open');
+    if (error) { showToast('Error', true); return; }
+    showToast('Pedido cancelado');
+    setTimeout(() => window.location.reload(), 800);
+  });
+
+  // NEW ORDER
+  const newOverlay = document.getElementById('new-overlay');
+  document.getElementById('btn-new-order')?.addEventListener('click', () => newOverlay.classList.add('open'));
+  document.getElementById('new-close')?.addEventListener('click', () => newOverlay.classList.remove('open'));
+  document.getElementById('new-cancel')?.addEventListener('click', () => newOverlay.classList.remove('open'));
+
+  document.getElementById('btn-create-order')?.addEventListener('click', async () => {
+    const { error } = await supabase.from('orders').insert({
+      customer_id: currentUserId,
+      status: 'pendiente',
+      delivery_type: document.getElementById('n-delivery').value,
+      delivery_address: document.getElementById('n-address').value || null,
+      total: parseFloat(document.getElementById('n-total').value) || 0,
+      notes: document.getElementById('n-notes').value || null,
+    });
+    if (error) { showToast('Error: ' + error.message, true); return; }
+    showToast('Pedido creado ✓');
+    newOverlay.classList.remove('open');
+    setTimeout(() => window.location.reload(), 800);
+  });
+})();
+</script>
+</body>
+</html>
