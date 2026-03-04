@@ -152,19 +152,16 @@ if (accessToken) {
     </div>
   </div>
 
-  <script>
-    import { createClient } from '@supabase/supabase-js'
+  <script define:vars={{ supabaseUrl: import.meta.env.PUBLIC_SUPABASE_URL, supabaseKey: import.meta.env.PUBLIC_SUPABASE_ANON_KEY }}>
+    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm')
 
-    const supabase = createClient(
-      import.meta.env.PUBLIC_SUPABASE_URL,
-      import.meta.env.PUBLIC_SUPABASE_ANON_KEY
-    )
+    const supabase = createClient(supabaseUrl, supabaseKey)
 
     // Password strength
-    const passwordInput = document.getElementById('password') as HTMLInputElement
-    const segs = ['seg1','seg2','seg3','seg4'].map(id => document.getElementById(id) as HTMLElement)
+    const passwordInput = document.getElementById('password')
+    const segs = ['seg1','seg2','seg3','seg4'].map(id => document.getElementById(id))
 
-    function getStrength(pwd: string): number {
+    function getStrength(pwd) {
       let score = 0
       if (pwd.length >= 8) score++
       if (pwd.length >= 12) score++
@@ -174,7 +171,7 @@ if (accessToken) {
     }
 
     passwordInput?.addEventListener('input', (e) => {
-      const val = (e.target as HTMLInputElement).value
+      const val = e.target.value
       const strength = getStrength(val)
       const cls = strength <= 1 ? 'weak' : strength <= 2 ? 'medium' : 'strong'
       segs.forEach((seg, i) => {
@@ -184,9 +181,9 @@ if (accessToken) {
     })
 
     // Form submit
-    const form = document.getElementById('registerForm') as HTMLFormElement
-    const btn = document.getElementById('submitBtn') as HTMLButtonElement
-    const errorMsg = document.getElementById('errorMsg') as HTMLDivElement
+    const form = document.getElementById('registerForm')
+    const btn = document.getElementById('submitBtn')
+    const errorMsg = document.getElementById('errorMsg')
 
     form?.addEventListener('submit', async (e) => {
       e.preventDefault()
@@ -194,9 +191,9 @@ if (accessToken) {
       btn.textContent = 'Creando cuenta...'
       errorMsg.style.display = 'none'
 
-      const email = (document.getElementById('email') as HTMLInputElement).value
-      const password = (document.getElementById('password') as HTMLInputElement).value
-      const full_name = (document.getElementById('full_name') as HTMLInputElement).value
+      const email = document.getElementById('email').value
+      const password = document.getElementById('password').value
+      const full_name = document.getElementById('full_name').value
 
       const { data, error } = await supabase.auth.signUp({
         email,
