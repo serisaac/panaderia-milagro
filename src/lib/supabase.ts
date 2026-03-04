@@ -1,8 +1,8 @@
 /// <reference types="astro/client" />
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL as string
-const supabaseAnonKey = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string
+const supabaseUrl = 'https://qjxhmgbumghawwdjtvmd.supabase.co'
+const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
 
 // Cliente simple para uso en el lado cliente (browser)
 export const supabase = createClient(supabaseUrl, supabaseAnonKey)
