@@ -1,8 +1,10 @@
 ---
-// src/pages/dashboard/inventory.astro
 import { createClient } from '@supabase/supabase-js';
 
-const supabase = createClient('https://qjxhmgbumghawwdjtvmd.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI');
+const supabase = createClient(
+  'https://qjxhmgbumghawwdjtvmd.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+);
 
 const accessToken = Astro.cookies.get('sb-access-token')?.value;
 let user = null;
@@ -22,24 +24,41 @@ const role = profile?.role ?? 'cliente';
 const canEdit = role === 'admin' || role === 'empleado';
 const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0];
 
-interface InventoryItem {
-  id: string;
-  product_id: string;
-  stock: number;
-  min_stock: number;
-  updated_at: string;
-  products?: { name: string; price: number; image_url: string | null } | null;
-}
-
-const { data: inventory } = await supabase
+const { data: rawInventory } = await supabase
   .from('inventory')
   .select('*, products(name, price, image_url)')
   .order('updated_at', { ascending: false });
 
-// Stats
-const totalItems = inventory?.length ?? 0;
-const lowStock = inventory?.filter((i: any) => i.stock <= i.min_stock && i.stock > 0).length ?? 0;
-const outOfStock = inventory?.filter((i: any) => i.stock === 0).length ?? 0;
+interface InvRow {
+  id: string; product_id: string; stock: number; min_stock: number;
+  updated_at: string; pct: number; statusKey: string;
+  fillClass: string; badgeClass: string; badgeLabel: string;
+  name: string; imageUrl: string | null; dateStr: string;
+}
+
+const inventory: InvRow[] = (rawInventory ?? []).map((item: any) => {
+  const pct = item.min_stock > 0 ? Math.min((item.stock / (item.min_stock * 3)) * 100, 100) : 100;
+  const statusKey = item.stock === 0 ? 'out' : item.stock <= item.min_stock ? 'low' : 'ok';
+  return {
+    id: item.id,
+    product_id: item.product_id,
+    stock: item.stock,
+    min_stock: item.min_stock,
+    updated_at: item.updated_at,
+    pct,
+    statusKey,
+    fillClass: statusKey === 'ok' ? 'fill-green' : statusKey === 'low' ? 'fill-yellow' : 'fill-red',
+    badgeClass: statusKey === 'ok' ? 'badge-ok' : statusKey === 'low' ? 'badge-low' : 'badge-out',
+    badgeLabel: statusKey === 'ok' ? 'Saludable' : statusKey === 'low' ? 'Stock bajo' : 'Sin stock',
+    name: item.products?.name ?? 'Producto eliminado',
+    imageUrl: item.products?.image_url ?? null,
+    dateStr: new Date(item.updated_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }),
+  };
+});
+
+const totalItems = inventory.length;
+const lowStock = inventory.filter((i: InvRow) => i.statusKey === 'low').length;
+const outOfStock = inventory.filter((i: InvRow) => i.statusKey === 'out').length;
 const healthy = totalItems - lowStock - outOfStock;
 ---
 
@@ -66,8 +85,6 @@ const healthy = totalItems - lowStock - outOfStock;
     }
     html, body { height: 100%; font-family: 'Jost', sans-serif; background: var(--crema); color: var(--texto-oscuro); -webkit-font-smoothing: antialiased; }
     .layout { display: flex; min-height: 100vh; }
-
-    /* SIDEBAR */
     .sidebar { width: var(--sidebar-w); background: var(--cafe-oscuro); position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; display: flex; flex-direction: column; overflow: hidden; }
     .sidebar::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 120% 60% at 50% -10%, rgba(201,151,58,0.18) 0%, transparent 60%); pointer-events: none; }
     .sidebar-logo { padding: 2rem 1.75rem 1.5rem; border-bottom: 1px solid rgba(201,151,58,0.2); }
@@ -90,13 +107,11 @@ const healthy = totalItems - lowStock - outOfStock;
     .user-avatar { width: 36px; height: 36px; background: linear-gradient(135deg, var(--dorado), var(--cafe-suave)); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'Cormorant Garamond', serif; font-size: 1rem; font-weight: 600; color: var(--crema); flex-shrink: 0; }
     .user-name { font-size: 0.8rem; font-weight: 500; color: var(--crema); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .user-role { font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dorado-claro); opacity: 0.75; }
-    .logout-btn { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.55rem 0.75rem; background: transparent; border: 1px solid rgba(201,151,58,0.15); border-radius: 8px; color: rgba(253,246,236,0.5); font-family: 'Jost', sans-serif; font-size: 0.775rem; cursor: pointer; transition: all var(--t); }
-    .logout-btn svg { width: 14px; height: 14px; }
+    .logout-btn { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.55rem 0.75rem; background: transparent; border: 1px solid rgba(201,151,58,0.15); border-radius: 8px; color: rgba(253,246,236,0.5); font-family: 'Jost', sans-serif; font-size: 0.775rem; cursor: pointer; transition: all var(--t); white-space: nowrap; line-height: 1.2; }
+    .logout-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
     .logout-btn:hover { background: rgba(180,60,40,0.15); border-color: rgba(180,60,40,0.3); color: #E88; }
-
-    /* MAIN */
     .main { margin-left: var(--sidebar-w); flex: 1; display: flex; flex-direction: column; }
-    .topbar { height: 64px; background: var(--crema); border-bottom: 1px solid var(--crema-borde); display: flex; align-items: center; justify-content: space-between; padding: 0 2rem; position: sticky; top: 0; z-index: 50; }
+    .topbar { height: 64px; background: var(--crema); border-bottom: 1px solid var(--crema-borde); display: flex; align-items: center; padding: 0 2rem; position: sticky; top: 0; z-index: 50; }
     .breadcrumb { font-size: 0.8rem; color: var(--texto-suave); display: flex; align-items: center; gap: 0.4rem; }
     .breadcrumb a { color: var(--texto-suave); text-decoration: none; }
     .breadcrumb a:hover { color: var(--dorado); }
@@ -105,14 +120,11 @@ const healthy = totalItems - lowStock - outOfStock;
     .page-header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 2rem; gap: 1rem; }
     .page-eyebrow { font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dorado); font-weight: 500; margin-bottom: 0.3rem; }
     .page-title { font-family: 'Cormorant Garamond', serif; font-size: 2.25rem; font-weight: 500; color: var(--cafe-oscuro); line-height: 1.1; }
-
     .btn-primary { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.7rem 1.4rem; background: var(--cafe-oscuro); color: var(--dorado-claro); border: none; border-radius: 10px; font-family: 'Jost', sans-serif; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: all var(--t); }
     .btn-primary svg { width: 16px; height: 16px; }
     .btn-primary:hover { background: var(--cafe-medio); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(44,24,16,0.25); }
-
-    /* STATS */
     .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
-    .stat-card { background: white; border: 1px solid var(--crema-borde); border-radius: 14px; padding: 1.25rem 1.5rem; animation: fadeUp 0.4s both; transition: transform var(--t); }
+    .stat-card { background: white; border: 1px solid var(--crema-borde); border-radius: 14px; padding: 1.25rem 1.5rem; transition: transform var(--t); }
     .stat-card:hover { transform: translateY(-2px); }
     .stat-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; }
     .stat-icon { width: 36px; height: 36px; border-radius: 9px; display: flex; align-items: center; justify-content: center; }
@@ -123,13 +135,8 @@ const healthy = totalItems - lowStock - outOfStock;
     .stat-icon.red { background: var(--rojo-bg); color: var(--rojo); }
     .stat-value { font-family: 'Cormorant Garamond', serif; font-size: 2rem; font-weight: 600; color: var(--cafe-oscuro); line-height: 1; }
     .stat-label { font-size: 0.78rem; color: var(--texto-suave); margin-top: 0.25rem; }
-
-    /* ALERT BANNER */
     .alert-banner { background: rgba(176,80,80,0.08); border: 1px solid rgba(176,80,80,0.2); border-radius: 12px; padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.75rem; font-size: 0.85rem; color: var(--rojo); }
     .alert-banner svg { width: 18px; height: 18px; flex-shrink: 0; }
-    .alert-banner strong { font-weight: 600; }
-
-    /* TOOLBAR */
     .toolbar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
     .search-wrap { position: relative; flex: 1; min-width: 220px; max-width: 340px; }
     .search-wrap svg { position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--texto-suave); pointer-events: none; }
@@ -138,22 +145,17 @@ const healthy = totalItems - lowStock - outOfStock;
     .search-input::placeholder { color: var(--texto-suave); }
     .filter-select { padding: 0.6rem 0.9rem; border: 1px solid var(--crema-borde); border-radius: 9px; background: white; font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--texto-oscuro); cursor: pointer; }
     .filter-select:focus { outline: none; border-color: var(--dorado); }
-
-    /* TABLE */
     .table-wrap { background: white; border: 1px solid var(--crema-borde); border-radius: 16px; overflow: hidden; }
     .inv-table { width: 100%; border-collapse: collapse; }
     .inv-table th { padding: 0.85rem 1.25rem; text-align: left; font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-suave); font-weight: 500; background: var(--crema); border-bottom: 1px solid var(--crema-borde); white-space: nowrap; }
     .inv-table td { padding: 1rem 1.25rem; border-bottom: 1px solid var(--crema-borde); font-size: 0.875rem; color: var(--texto-medio); vertical-align: middle; }
     .inv-table tr:last-child td { border-bottom: none; }
     .inv-table tr:hover td { background: var(--crema); }
-
     .product-cell { display: flex; align-items: center; gap: 0.85rem; }
     .product-thumb { width: 40px; height: 40px; border-radius: 8px; background: var(--crema-oscura); overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
     .product-thumb img { width: 100%; height: 100%; object-fit: cover; }
     .product-thumb svg { width: 18px; height: 18px; color: var(--crema-borde); }
     .product-name { font-weight: 500; color: var(--cafe-oscuro); }
-
-    /* STOCK BAR */
     .stock-cell { min-width: 160px; }
     .stock-bar-wrap { display: flex; align-items: center; gap: 0.75rem; }
     .stock-number { font-family: 'Cormorant Garamond', serif; font-size: 1.2rem; font-weight: 600; color: var(--cafe-oscuro); min-width: 2.5rem; }
@@ -162,29 +164,21 @@ const healthy = totalItems - lowStock - outOfStock;
     .fill-green { background: #5B8C5A; }
     .fill-yellow { background: #C9973A; }
     .fill-red { background: #B05050; }
-
-    /* STATUS BADGE */
     .stock-badge { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.65rem; border-radius: 20px; font-size: 0.65rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
     .stock-badge::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
     .badge-ok { background: var(--verde-bg); color: var(--verde); border: 1px solid rgba(91,140,90,0.25); }
     .badge-low { background: var(--amarillo-bg); color: var(--amarillo); border: 1px solid rgba(201,151,58,0.3); }
     .badge-out { background: var(--rojo-bg); color: var(--rojo); border: 1px solid rgba(176,80,80,0.25); }
-
     .min-stock-label { font-size: 0.75rem; color: var(--texto-suave); }
-
     .action-btn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--crema-borde); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--texto-suave); transition: all var(--t); }
     .action-btn svg { width: 13px; height: 13px; }
     .action-btn:hover { background: var(--crema-oscura); color: var(--cafe-oscuro); border-color: var(--dorado); }
     .td-actions { display: flex; gap: 0.35rem; }
-
-    /* EMPTY */
     .empty-state { text-align: center; padding: 5rem 2rem; }
     .empty-icon { width: 72px; height: 72px; background: var(--crema-oscura); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1.5rem; }
     .empty-icon svg { width: 32px; height: 32px; color: var(--texto-suave); }
     .empty-state h3 { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-weight: 500; color: var(--cafe-oscuro); margin-bottom: 0.5rem; }
-    .empty-state p { font-size: 0.875rem; color: var(--texto-suave); margin-bottom: 1.5rem; }
-
-    /* MODAL */
+    .empty-state p { font-size: 0.875rem; color: var(--texto-suave); }
     .modal-overlay { position: fixed; inset: 0; background: rgba(28,14,8,0.55); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1.5rem; opacity: 0; pointer-events: none; transition: opacity var(--t); }
     .modal-overlay.open { opacity: 1; pointer-events: all; }
     .modal { background: var(--crema); border-radius: 20px; width: 100%; max-width: 480px; box-shadow: 0 24px 80px rgba(28,14,8,0.3); transform: translateY(16px) scale(0.98); transition: transform var(--t); }
@@ -206,19 +200,13 @@ const healthy = totalItems - lowStock - outOfStock;
     .modal-footer { display: flex; gap: 0.75rem; justify-content: flex-end; padding-top: 1rem; border-top: 1px solid var(--crema-borde); margin-top: 0.5rem; }
     .btn-secondary { padding: 0.65rem 1.2rem; border: 1px solid var(--crema-borde); border-radius: 10px; background: transparent; font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--texto-medio); cursor: pointer; transition: all var(--t); }
     .btn-secondary:hover { background: var(--crema-oscura); }
-
-    /* TOAST */
     .toast { position: fixed; bottom: 2rem; right: 2rem; background: var(--cafe-oscuro); color: var(--crema); padding: 0.85rem 1.25rem; border-radius: 12px; font-size: 0.85rem; box-shadow: 0 8px 32px rgba(28,14,8,0.25); display: flex; align-items: center; gap: 0.6rem; z-index: 400; transform: translateY(8px); opacity: 0; transition: all var(--t); pointer-events: none; }
     .toast.show { transform: translateY(0); opacity: 1; }
     .toast svg { width: 16px; height: 16px; color: var(--dorado); flex-shrink: 0; }
-
-    @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
   </style>
 </head>
 <body>
 <div class="layout">
-
-  <!-- SIDEBAR -->
   <aside class="sidebar">
     <div class="sidebar-logo">
       <div class="logo-icon">
@@ -234,9 +222,6 @@ const healthy = totalItems - lowStock - outOfStock;
       <a href="/dashboard/products" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>Productos</a>
       <a href="/dashboard/inventory" class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>Inventario</a>
       <a href="/dashboard/deliveries" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas</a>
-      {(role === 'admin' || role === 'empleado') && (
-        <a href="/dashboard/categories" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>Categorías</a>
-      )}
     </nav>
     <div class="sidebar-footer">
       <div class="user-card">
@@ -253,7 +238,6 @@ const healthy = totalItems - lowStock - outOfStock;
     </div>
   </aside>
 
-  <!-- MAIN -->
   <div class="main">
     <header class="topbar">
       <div class="breadcrumb">
@@ -277,47 +261,32 @@ const healthy = totalItems - lowStock - outOfStock;
         )}
       </div>
 
-      <!-- STATS -->
       <div class="stats-grid">
-        <div class="stat-card" style="animation-delay:0.05s">
-          <div class="stat-card-header">
-            <div class="stat-icon gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg></div>
-          </div>
-          <div class="stat-value">{totalItems}</div>
-          <div class="stat-label">Productos en inventario</div>
+        <div class="stat-card">
+          <div class="stat-card-header"><div class="stat-icon gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg></div></div>
+          <div class="stat-value">{totalItems}</div><div class="stat-label">Productos en inventario</div>
         </div>
-        <div class="stat-card" style="animation-delay:0.1s">
-          <div class="stat-card-header">
-            <div class="stat-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg></div>
-          </div>
-          <div class="stat-value">{healthy}</div>
-          <div class="stat-label">Stock saludable</div>
+        <div class="stat-card">
+          <div class="stat-card-header"><div class="stat-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg></div></div>
+          <div class="stat-value">{healthy}</div><div class="stat-label">Stock saludable</div>
         </div>
-        <div class="stat-card" style="animation-delay:0.15s">
-          <div class="stat-card-header">
-            <div class="stat-icon yellow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg></div>
-          </div>
-          <div class="stat-value">{lowStock}</div>
-          <div class="stat-label">Stock bajo</div>
+        <div class="stat-card">
+          <div class="stat-card-header"><div class="stat-icon yellow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg></div></div>
+          <div class="stat-value">{lowStock}</div><div class="stat-label">Stock bajo</div>
         </div>
-        <div class="stat-card" style="animation-delay:0.2s">
-          <div class="stat-card-header">
-            <div class="stat-icon red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg></div>
-          </div>
-          <div class="stat-value">{outOfStock}</div>
-          <div class="stat-label">Sin stock</div>
+        <div class="stat-card">
+          <div class="stat-card-header"><div class="stat-icon red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg></div></div>
+          <div class="stat-value">{outOfStock}</div><div class="stat-label">Sin stock</div>
         </div>
       </div>
 
-      <!-- ALERT -->
       {(lowStock > 0 || outOfStock > 0) && (
         <div class="alert-banner">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
-          <span><strong>{lowStock + outOfStock} producto{lowStock + outOfStock > 1 ? 's' : ''}</strong> {lowStock + outOfStock > 1 ? 'requieren' : 'requiere'} atención — {outOfStock} sin stock, {lowStock} con stock bajo.</span>
+          <span><strong>{lowStock + outOfStock} producto{lowStock + outOfStock > 1 ? 's' : ''}</strong> requieren atención.</span>
         </div>
       )}
 
-      <!-- TOOLBAR -->
       <div class="toolbar">
         <div class="search-wrap">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
@@ -331,23 +300,15 @@ const healthy = totalItems - lowStock - outOfStock;
         </select>
       </div>
 
-      <!-- EMPTY -->
-      {(!inventory || inventory.length === 0) && (
+      {inventory.length === 0 && (
         <div class="empty-state">
           <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg></div>
           <h3>Inventario vacío</h3>
           <p>Agrega productos al inventario para controlar el stock.</p>
-          {canEdit && (
-            <button class="btn-primary" style="margin-top:0" id="btn-empty-add">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-              Agregar primer producto
-            </button>
-          )}
         </div>
       )}
 
-      <!-- TABLE -->
-      {inventory && inventory.length > 0 && (
+      {inventory.length > 0 && (
         <div class="table-wrap">
           <table class="inv-table">
             <thead>
@@ -357,60 +318,45 @@ const healthy = totalItems - lowStock - outOfStock;
                 <th>Stock mínimo</th>
                 <th>Estado</th>
                 <th>Actualizado</th>
-                {canEdit ? <th>Acciones</th> : null}
+                {canEdit && <th>Acciones</th>}
               </tr>
             </thead>
             <tbody id="table-body">
-              {inventory.map((item: any, i: number) => {
-                const pct = item.min_stock > 0 ? Math.min((item.stock / (item.min_stock * 3)) * 100, 100) : 100;
-                const statusKey = item.stock === 0 ? 'out' : item.stock <= item.min_stock ? 'low' : 'ok';
-                const fillClass = statusKey === 'ok' ? 'fill-green' : statusKey === 'low' ? 'fill-yellow' : 'fill-red';
-                const badgeClass = statusKey === 'ok' ? 'badge-ok' : statusKey === 'low' ? 'badge-low' : 'badge-out';
-                const badgeLabel = statusKey === 'ok' ? 'Saludable' : statusKey === 'low' ? 'Stock bajo' : 'Sin stock';
-                return (
-                  <tr
-                    data-id={item.id}
-                    data-product-id={item.product_id}
-                    data-stock={item.stock}
-                    data-min={item.min_stock}
-                    data-name={item.products?.name ?? ''}
-                    data-status={statusKey}
-                    style={`animation-delay:${i * 0.04}s`}
-                  >
+              {inventory.map((item: InvRow) => (
+                <tr data-id={item.id} data-stock={item.stock} data-min={item.min_stock} data-name={item.name} data-status={item.statusKey}>
+                  <td>
+                    <div class="product-cell">
+                      <div class="product-thumb">
+                        {item.imageUrl
+                          ? <img src={item.imageUrl} alt={item.name} loading="lazy" />
+                          : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                        }
+                      </div>
+                      <span class="product-name">{item.name}</span>
+                    </div>
+                  </td>
+                  <td class="stock-cell">
+                    <div class="stock-bar-wrap">
+                      <span class="stock-number">{item.stock}</span>
+                      <div class="stock-bar">
+                        <div class={`stock-fill ${item.fillClass}`} style={`width:${item.pct}%`}></div>
+                      </div>
+                    </div>
+                  </td>
+                  <td><span class="min-stock-label">Mín. {item.min_stock}</span></td>
+                  <td><span class={`stock-badge ${item.badgeClass}`}>{item.badgeLabel}</span></td>
+                  <td style="font-size:0.8rem;color:var(--texto-suave)">{item.dateStr}</td>
+                  {canEdit && (
                     <td>
-                      <div class="product-cell">
-                        <div class="product-thumb">
-                          {item.products?.image_url
-                            ? <img src={item.products.image_url} alt={item.products?.name} loading="lazy" />
-                            : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-                          }
-                        </div>
-                        <span class="product-name">{item.products?.name ?? 'Producto eliminado'}</span>
+                      <div class="td-actions">
+                        <button class="action-btn btn-edit" title="Ajustar stock">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        </button>
                       </div>
                     </td>
-                    <td class="stock-cell">
-                      <div class="stock-bar-wrap">
-                        <span class="stock-number">{item.stock}</span>
-                        <div class="stock-bar">
-                          <div class={`stock-fill ${fillClass}`} style={`width:${pct}%`}></div>
-                        </div>
-                      </div>
-                    </td>
-                    <td><span class="min-stock-label">Mín. {item.min_stock}</span></td>
-                    <td><span class={`stock-badge ${badgeClass}`}>{badgeLabel}</span></td>
-                    <td style="font-size:0.8rem;color:var(--texto-suave)">{new Date(item.updated_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}</td>
-                    {canEdit ? (
-                      <td>
-                        <div class="td-actions">
-                          <button class="action-btn btn-edit" title="Ajustar stock">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                          </button>
-                        </div>
-                      </td>
-                    ) : null}
-                  </tr>
-                );
-              })}
+                  )}
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -419,7 +365,6 @@ const healthy = totalItems - lowStock - outOfStock;
   </div>
 </div>
 
-<!-- EDIT STOCK MODAL -->
 <div class="modal-overlay" id="edit-overlay">
   <div class="modal">
     <div class="modal-header">
@@ -436,7 +381,6 @@ const healthy = totalItems - lowStock - outOfStock;
       <div class="form-group">
         <label class="form-label" for="f-min">Stock mínimo (alerta)</label>
         <input type="number" class="form-input" id="f-min" min="0" step="1" placeholder="5" />
-        <div class="form-hint">Se mostrará alerta cuando el stock baje de este número</div>
       </div>
       <div class="stock-preview">
         <span class="stock-preview-label">Vista previa del estado</span>
@@ -453,7 +397,6 @@ const healthy = totalItems - lowStock - outOfStock;
   </div>
 </div>
 
-<!-- ADD TO INVENTORY MODAL -->
 <div class="modal-overlay" id="add-overlay">
   <div class="modal">
     <div class="modal-header">
@@ -463,9 +406,7 @@ const healthy = totalItems - lowStock - outOfStock;
     <div class="modal-body">
       <div class="form-group">
         <label class="form-label" for="a-product">Producto</label>
-        <select class="form-select" id="a-product">
-          <option value="">Seleccionar producto...</option>
-        </select>
+        <select class="form-select" id="a-product"><option value="">Seleccionar producto...</option></select>
       </div>
       <div class="form-group">
         <label class="form-label" for="a-stock">Stock inicial</label>
@@ -494,7 +435,10 @@ const healthy = totalItems - lowStock - outOfStock;
 <script>
 (async () => {
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-  const supabase = createClient('https://qjxhmgbumghawwdjtvmd.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI');
+  const supabase = createClient(
+    'https://qjxhmgbumghawwdjtvmd.supabase.co',
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+  );
 
   function showToast(msg, isError = false) {
     const t = document.getElementById('toast');
@@ -510,22 +454,18 @@ const healthy = totalItems - lowStock - outOfStock;
     window.location.href = '/auth/login';
   });
 
-  // Search & filter
   function applyFilters() {
     const q = document.getElementById('search-input').value.toLowerCase();
     const status = document.getElementById('filter-status').value;
     document.querySelectorAll('#table-body tr').forEach(row => {
       const name = (row.dataset.name ?? '').toLowerCase();
       const rowStatus = row.dataset.status ?? '';
-      const matchQ = !q || name.includes(q);
-      const matchStatus = !status || rowStatus === status;
-      row.style.display = matchQ && matchStatus ? '' : 'none';
+      row.style.display = (!q || name.includes(q)) && (!status || rowStatus === status) ? '' : 'none';
     });
   }
   document.getElementById('search-input')?.addEventListener('input', applyFilters);
   document.getElementById('filter-status')?.addEventListener('change', applyFilters);
 
-  // Stock preview
   function updatePreview() {
     const stock = parseInt(document.getElementById('f-stock').value) || 0;
     const min = parseInt(document.getElementById('f-min').value) || 5;
@@ -537,7 +477,6 @@ const healthy = totalItems - lowStock - outOfStock;
   document.getElementById('f-stock')?.addEventListener('input', updatePreview);
   document.getElementById('f-min')?.addEventListener('input', updatePreview);
 
-  // EDIT MODAL
   const editOverlay = document.getElementById('edit-overlay');
   document.addEventListener('click', e => {
     const btn = e.target.closest('.btn-edit');
@@ -545,7 +484,7 @@ const healthy = totalItems - lowStock - outOfStock;
     const row = btn.closest('tr');
     if (!row) return;
     document.getElementById('editing-id').value = row.dataset.id;
-    document.getElementById('modal-title').textContent = `Ajustar: ${row.dataset.name}`;
+    document.getElementById('modal-title').textContent = 'Ajustar: ' + row.dataset.name;
     document.getElementById('f-stock').value = row.dataset.stock;
     document.getElementById('f-min').value = row.dataset.min;
     updatePreview();
@@ -567,7 +506,6 @@ const healthy = totalItems - lowStock - outOfStock;
     setTimeout(() => window.location.reload(), 800);
   });
 
-  // ADD MODAL — load products not yet in inventory
   const addOverlay = document.getElementById('add-overlay');
   async function openAddModal() {
     const { data: allProducts } = await supabase.from('products').select('id, name').order('name');
@@ -585,7 +523,6 @@ const healthy = totalItems - lowStock - outOfStock;
     addOverlay.classList.add('open');
   }
   document.getElementById('btn-add-inventory')?.addEventListener('click', openAddModal);
-  document.getElementById('btn-empty-add')?.addEventListener('click', openAddModal);
   document.getElementById('add-close')?.addEventListener('click', () => addOverlay.classList.remove('open'));
   document.getElementById('add-cancel')?.addEventListener('click', () => addOverlay.classList.remove('open'));
 
