@@ -1,0 +1,151 @@
+---
+import { createClient } from '@supabase/supabase-js';
+const supabase = createClient(
+  'https://qjxhmgbumghawwdjtvmd.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+);
+const accessToken = Astro.cookies.get('sb-access-token')?.value;
+let user = null;
+if (accessToken) { const { data } = await supabase.auth.getUser(accessToken); user = data?.user ?? null; }
+if (!user) return Astro.redirect('/auth/login');
+const { data: profile } = await supabase.from('profiles').select('full_name, role').eq('id', user.id).single();
+if (profile?.role === 'admin' || profile?.role === 'empleado') return Astro.redirect('/dashboard');
+const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0];
+
+// Get deliveries for this user's orders
+const { data: deliveries } = await supabase
+  .from('deliveries')
+  .select('*, orders!inner(customer_id, total)')
+  .eq('orders.customer_id', user.id)
+  .order('estimated_time', { ascending: false });
+
+const statusLabel: Record<string,string> = { asignado:'Asignado', en_camino:'En camino', entregado:'Entregado', cancelado:'Cancelado' };
+const statusColor: Record<string,string> = { asignado:'#8B6914', en_camino:'#1A5A9A', entregado:'#3A7A39', cancelado:'#9A3A3A' };
+const statusBg: Record<string,string> = { asignado:'rgba(232,201,122,0.2)', en_camino:'rgba(58,122,170,0.1)', entregado:'rgba(91,140,90,0.12)', cancelado:'rgba(176,80,80,0.1)' };
+---
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Mis Entregas — Panadería Milagro</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{--cafe:#2C1810;--cafe-medio:#5C3317;--dorado:#C9973A;--dorado-claro:#E8C97A;--crema:#FDF6EC;--crema-o:#F5E8D0;--crema-b:#EDD9B0;--texto:#1A0F08;--texto-m:#5C3D1E;--texto-s:#9B7B4A;--t:0.22s cubic-bezier(0.4,0,0.2,1)}
+    html,body{min-height:100vh;font-family:'Jost',sans-serif;background:var(--crema);color:var(--texto);-webkit-font-smoothing:antialiased}
+    .nav{background:var(--cafe);position:sticky;top:0;z-index:100}
+    .nav-inner{max-width:1200px;margin:0 auto;padding:0 1.5rem;height:64px;display:flex;align-items:center;justify-content:space-between}
+    .nav-brand{display:flex;align-items:center;gap:0.75rem;text-decoration:none}
+    .nav-logo{width:36px;height:36px;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));border-radius:10px;display:flex;align-items:center;justify-content:center}
+    .nav-logo svg{width:18px;height:18px;color:var(--cafe)}
+    .nav-title{font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--crema)}
+    .nav-links{display:flex;align-items:center;gap:0.25rem}
+    .nav-link{display:flex;align-items:center;gap:0.4rem;padding:0.5rem 0.85rem;border-radius:8px;color:rgba(253,246,236,0.65);text-decoration:none;font-size:0.85rem;transition:all var(--t)}
+    .nav-link:hover,.nav-link.active{background:rgba(201,151,58,0.15);color:var(--dorado-claro)}
+    .nav-link svg{width:15px;height:15px}
+    .logout-btn{padding:0.4rem 0.85rem;border:1px solid rgba(201,151,58,0.2);border-radius:8px;background:transparent;color:rgba(253,246,236,0.5);font-family:'Jost',sans-serif;font-size:0.78rem;cursor:pointer;transition:all var(--t)}
+    .logout-btn:hover{background:rgba(180,60,40,0.15);color:#E88;border-color:rgba(180,60,40,0.3)}
+    .main{max-width:900px;margin:0 auto;padding:2.5rem 1.5rem}
+    .page-eyebrow{font-size:0.72rem;letter-spacing:0.2em;text-transform:uppercase;color:var(--dorado);margin-bottom:0.3rem}
+    .page-title{font-family:'Cormorant Garamond',serif;font-size:2.25rem;font-weight:500;color:var(--cafe);margin-bottom:2rem}
+    .delivery-card{background:white;border:1px solid var(--crema-b);border-radius:16px;padding:1.5rem;margin-bottom:1.25rem;display:grid;grid-template-columns:1fr auto;gap:1rem;align-items:start;transition:box-shadow var(--t)}
+    .delivery-card:hover{box-shadow:0 8px 32px rgba(44,24,16,0.08)}
+    .delivery-id{font-family:'Cormorant Garamond',serif;font-size:1.1rem;font-weight:600;color:var(--cafe);margin-bottom:0.2rem}
+    .delivery-address{font-size:0.875rem;color:var(--texto-m);margin-bottom:0.75rem}
+    .delivery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0.6rem}
+    .d-label{font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--texto-s);margin-bottom:0.15rem}
+    .d-val{font-size:0.85rem;color:var(--cafe);font-weight:500}
+    .status-pill{display:inline-flex;align-items:center;gap:0.3rem;padding:0.25rem 0.75rem;border-radius:20px;font-size:0.7rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase}
+    .status-pill::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;opacity:0.8}
+    .tracker{display:flex;align-items:center;gap:0;margin:1.25rem 0 0}
+    .tracker-step{display:flex;flex-direction:column;align-items:center;flex:1;position:relative}
+    .tracker-step:not(:last-child)::after{content:'';position:absolute;top:14px;left:50%;width:100%;height:2px;background:var(--crema-b);z-index:0}
+    .tracker-step.done:not(:last-child)::after{background:var(--dorado)}
+    .tracker-dot{width:28px;height:28px;border-radius:50%;background:var(--crema-b);border:2px solid var(--crema-b);display:flex;align-items:center;justify-content:center;z-index:1;font-size:0.75rem;transition:all var(--t)}
+    .tracker-step.done .tracker-dot{background:var(--dorado);border-color:var(--dorado);color:var(--cafe)}
+    .tracker-step.current .tracker-dot{background:white;border-color:var(--dorado);color:var(--dorado);box-shadow:0 0 0 4px rgba(201,151,58,0.15)}
+    .tracker-label{font-size:0.65rem;color:var(--texto-s);margin-top:0.4rem;text-align:center;letter-spacing:0.05em;text-transform:uppercase}
+    .tracker-step.done .tracker-label,.tracker-step.current .tracker-label{color:var(--dorado)}
+    .empty-state{text-align:center;padding:5rem 2rem}
+    .empty-icon{width:72px;height:72px;background:var(--crema-o);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 1.5rem}
+    .empty-icon svg{width:32px;height:32px;color:var(--crema-b)}
+    .empty-state h3{font-family:'Cormorant Garamond',serif;font-size:1.5rem;color:var(--cafe);margin-bottom:0.5rem}
+    .empty-state p{font-size:0.875rem;color:var(--texto-s)}
+  </style>
+</head>
+<body>
+<nav class="nav">
+  <div class="nav-inner">
+    <a href="/tienda" class="nav-brand">
+      <div class="nav-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4" stroke-linecap="round"/><circle cx="12" cy="14" r="2" fill="currentColor" stroke="none"/></svg></div>
+      <span class="nav-title">Panadería Milagro</span>
+    </a>
+    <div class="nav-links">
+      <a href="/tienda" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Inicio</a>
+      <a href="/tienda/pedidos" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>Mis pedidos</a>
+      <a href="/tienda/entregas" class="nav-link active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas</a>
+      <a href="/tienda/perfil" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Perfil</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:0.75rem">
+      <span style="font-size:0.8rem;color:rgba(253,246,236,0.65)">Hola, <strong style="color:var(--dorado-claro)">{firstName}</strong></span>
+      <button class="logout-btn" id="logout-btn">Salir</button>
+    </div>
+  </div>
+</nav>
+
+<main class="main">
+  <p class="page-eyebrow">✦ Seguimiento</p>
+  <h1 class="page-title">Mis entregas</h1>
+
+  {(!deliveries || deliveries.length === 0) && (
+    <div class="empty-state">
+      <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg></div>
+      <h3>Sin entregas aún</h3>
+      <p>Tus entregas aparecerán aquí una vez que realices un pedido a domicilio.</p>
+    </div>
+  )}
+
+  {(deliveries ?? []).map((d: any) => {
+    const steps = ['asignado', 'en_camino', 'entregado'];
+    const stepIdx = steps.indexOf(d.status);
+    return (
+      <div class="delivery-card">
+        <div>
+          <div class="delivery-id">Entrega #{d.id.slice(-6).toUpperCase()}</div>
+          <div class="delivery-address">📍 {d.address ?? 'Dirección no especificada'}</div>
+          <div class="delivery-grid">
+            <div><div class="d-label">Estado</div>
+              <span class="status-pill" style={`color:${statusColor[d.status]??'#5C3D1E'};background:${statusBg[d.status]??'rgba(232,201,122,0.2)'};border:1px solid currentColor`}>
+                {statusLabel[d.status] ?? d.status}
+              </span>
+            </div>
+            {d.driver_name && <div><div class="d-label">Repartidor</div><div class="d-val">🛵 {d.driver_name}</div></div>}
+            {d.estimated_time && <div><div class="d-label">Hora estimada</div><div class="d-val">{new Date(d.estimated_time).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit' })}</div></div>}
+            {d.delivered_at && <div><div class="d-label">Entregado el</div><div class="d-val">{new Date(d.delivered_at).toLocaleDateString('es-MX', { day:'numeric', month:'short' })}</div></div>}
+          </div>
+          {d.status !== 'cancelado' && (
+            <div class="tracker">
+              {steps.map((step, i) => (
+                <div class={`tracker-step ${i < stepIdx ? 'done' : i === stepIdx ? 'current' : ''}`}>
+                  <div class="tracker-dot">{i < stepIdx ? '✓' : i + 1}</div>
+                  <div class="tracker-label">{step === 'asignado' ? 'Asignado' : step === 'en_camino' ? 'En camino' : 'Entregado'}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  })}
+</main>
+
+<script>
+// @ts-nocheck
+document.getElementById('logout-btn')?.addEventListener('click', () => {
+  document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
+  document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+  window.location.href = '/auth/login';
+});
+</script>
+</body>
+</html>

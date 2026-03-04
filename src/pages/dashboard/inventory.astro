@@ -433,6 +433,8 @@ const healthy = totalItems - lowStock - outOfStock;
 </div>
 
 <script>
+
+// @ts-nocheck
 (async () => {
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
   const supabase = createClient(

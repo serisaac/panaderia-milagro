@@ -287,7 +287,7 @@ const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0]
           <p class="page-eyebrow">✦ Gestión de pedidos</p>
           <h1 class="page-title">Pedidos</h1>
         </div>
-        {canEdit && (
+        {role === 'cliente' && (
           <button class="btn-primary" id="btn-new-order">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             Nuevo pedido
@@ -503,38 +503,74 @@ const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0]
 
 <!-- NEW ORDER MODAL -->
 <div class="modal-overlay" id="new-overlay">
-  <div class="modal">
+  <div class="modal" style="max-width:640px">
     <div class="modal-header">
       <h2 class="modal-title">Nuevo pedido</h2>
       <button class="modal-close" id="new-close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
     </div>
     <div class="modal-body">
+
+      <!-- PRODUCTOS -->
+      <div class="form-group">
+        <label class="form-label">Productos</label>
+        <div style="display:flex;gap:0.5rem;margin-bottom:0.5rem">
+          <select class="form-select" id="n-product" style="flex:1">
+            <option value="">Seleccionar producto...</option>
+          </select>
+          <button type="button" id="btn-add-product" class="btn-primary" style="padding:0.6rem 1rem;white-space:nowrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            Agregar
+          </button>
+        </div>
+        <!-- Lista de productos agregados -->
+        <div id="cart-items" style="display:none;background:var(--crema-oscura);border-radius:10px;overflow:hidden;margin-bottom:0.5rem">
+          <table style="width:100%;border-collapse:collapse;font-size:0.85rem">
+            <thead>
+              <tr style="background:var(--crema-borde)">
+                <th style="padding:0.5rem 0.75rem;text-align:left;font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--texto-suave)">Producto</th>
+                <th style="padding:0.5rem 0.75rem;text-align:center;font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--texto-suave)">Cantidad</th>
+                <th style="padding:0.5rem 0.75rem;text-align:right;font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--texto-suave)">Precio</th>
+                <th style="padding:0.5rem 0.75rem;text-align:right;font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--texto-suave)">Subtotal</th>
+                <th style="padding:0.5rem 0.75rem"></th>
+              </tr>
+            </thead>
+            <tbody id="cart-body"></tbody>
+          </table>
+        </div>
+        <div id="cart-empty" style="text-align:center;padding:1.5rem;color:var(--texto-suave);font-size:0.85rem;background:var(--crema-oscura);border-radius:10px">
+          Sin productos agregados aún
+        </div>
+      </div>
+
+      <!-- TOTAL -->
+      <div style="display:flex;align-items:center;justify-content:flex-end;gap:0.5rem;padding:0.75rem 0;border-top:1px solid var(--crema-borde);border-bottom:1px solid var(--crema-borde);margin-bottom:1rem">
+        <span style="font-size:0.85rem;color:var(--texto-suave)">Total del pedido:</span>
+        <span id="n-total-display" style="font-family:'Cormorant Garamond',serif;font-size:1.5rem;font-weight:600;color:var(--cafe-oscuro)">$0.00</span>
+      </div>
+
       <div class="form-row">
-        <div class="form-group">
+        <div class="form-group full">
           <label class="form-label" for="n-delivery">Tipo de entrega</label>
           <select class="form-select" id="n-delivery">
             <option value="recoleccion">Recolección en tienda</option>
             <option value="domicilio">Entrega a domicilio</option>
           </select>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="n-total">Total (MXN)</label>
-          <input type="number" class="form-input" id="n-total" min="0" step="0.01" placeholder="0.00" />
-        </div>
-        <div class="form-group full">
+        <div class="form-group full" id="address-group" style="display:none">
           <label class="form-label" for="n-address">Dirección de entrega</label>
-          <input type="text" class="form-input" id="n-address" placeholder="Solo para entregas a domicilio" />
+          <input type="text" class="form-input" id="n-address" placeholder="Calle, número, colonia..." />
         </div>
         <div class="form-group full">
-          <label class="form-label" for="n-notes">Notas</label>
-          <textarea class="form-textarea" id="n-notes" placeholder="Instrucciones especiales..."></textarea>
+          <label class="form-label" for="n-notes">Notas / instrucciones especiales</label>
+          <textarea class="form-textarea" id="n-notes" placeholder="Ej: sin azúcar, para regalo, etc."></textarea>
         </div>
       </div>
+
       <div class="modal-footer">
         <button class="btn-secondary" id="new-cancel">Cancelar</button>
         <button class="btn-primary" id="btn-create-order">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-          Crear pedido
+          Confirmar pedido
         </button>
       </div>
     </div>
@@ -547,6 +583,8 @@ const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0]
 </div>
 
 <script define:vars={{ currentUserId: user?.id }}>
+
+// @ts-nocheck
 (async () => {
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
   const supabase = createClient('https://qjxhmgbumghawwdjtvmd.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI');
@@ -667,23 +705,143 @@ const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0]
     setTimeout(() => window.location.reload(), 800);
   });
 
-  // NEW ORDER
+  // NEW ORDER — carrito
   const newOverlay = document.getElementById('new-overlay');
-  document.getElementById('btn-new-order')?.addEventListener('click', () => newOverlay.classList.add('open'));
-  document.getElementById('new-close')?.addEventListener('click', () => newOverlay.classList.remove('open'));
-  document.getElementById('new-cancel')?.addEventListener('click', () => newOverlay.classList.remove('open'));
+  let cart = []; // [{ product_id, name, unit_price, quantity }]
+  let allProducts = [];
+
+  async function openNewModal() {
+    cart = [];
+    renderCart();
+    // Cargar productos disponibles
+    const { data: products } = await supabase
+      .from('products')
+      .select('id, name, price')
+      .eq('is_available', true)
+      .order('name');
+    allProducts = products ?? [];
+    const sel = document.getElementById('n-product');
+    sel.innerHTML = '<option value="">Seleccionar producto...</option>';
+    allProducts.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.dataset.price = p.price;
+      opt.textContent = `${p.name} — $${Number(p.price).toFixed(2)}`;
+      sel.appendChild(opt);
+    });
+    document.getElementById('n-delivery').value = 'recoleccion';
+    document.getElementById('address-group').style.display = 'none';
+    document.getElementById('n-address').value = '';
+    document.getElementById('n-notes').value = '';
+    newOverlay.classList.add('open');
+  }
+
+  function renderCart() {
+    const body = document.getElementById('cart-body');
+    const empty = document.getElementById('cart-empty');
+    const table = document.getElementById('cart-items');
+    if (cart.length === 0) {
+      table.style.display = 'none';
+      empty.style.display = 'block';
+      document.getElementById('n-total-display').textContent = '$0.00';
+      return;
+    }
+    table.style.display = 'block';
+    empty.style.display = 'none';
+    body.innerHTML = '';
+    let total = 0;
+    cart.forEach((item, i) => {
+      const sub = item.unit_price * item.quantity;
+      total += sub;
+      const tr = document.createElement('tr');
+      tr.style.borderTop = '1px solid var(--crema-borde)';
+      tr.innerHTML = `
+        <td style="padding:0.6rem 0.75rem;color:var(--cafe-oscuro);font-weight:500">${item.name}</td>
+        <td style="padding:0.6rem 0.75rem;text-align:center">
+          <div style="display:flex;align-items:center;justify-content:center;gap:0.4rem">
+            <button type="button" onclick="cartQty(${i},-1)" style="width:22px;height:22px;border-radius:50%;border:1px solid var(--crema-borde);background:white;cursor:pointer;font-size:0.9rem;display:flex;align-items:center;justify-content:center;color:var(--texto-medio)">−</button>
+            <span style="min-width:1.5rem;text-align:center;font-weight:500">${item.quantity}</span>
+            <button type="button" onclick="cartQty(${i},1)" style="width:22px;height:22px;border-radius:50%;border:1px solid var(--crema-borde);background:white;cursor:pointer;font-size:0.9rem;display:flex;align-items:center;justify-content:center;color:var(--texto-medio)">+</button>
+          </div>
+        </td>
+        <td style="padding:0.6rem 0.75rem;text-align:right;color:var(--texto-suave)">$${Number(item.unit_price).toFixed(2)}</td>
+        <td style="padding:0.6rem 0.75rem;text-align:right;font-family:'Cormorant Garamond',serif;font-size:1rem;font-weight:600;color:var(--cafe-oscuro)">$${sub.toFixed(2)}</td>
+        <td style="padding:0.6rem 0.75rem;text-align:center">
+          <button type="button" onclick="cartRemove(${i})" style="width:22px;height:22px;border-radius:6px;border:1px solid var(--crema-borde);background:transparent;cursor:pointer;color:var(--rojo);display:flex;align-items:center;justify-content:center">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="11" height="11"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </td>`;
+      body.appendChild(tr);
+    });
+    document.getElementById('n-total-display').textContent = `$${total.toFixed(2)}`;
+  }
+
+  window.cartQty = (i, delta) => {
+    cart[i].quantity = Math.max(1, cart[i].quantity + delta);
+    renderCart();
+  };
+  window.cartRemove = (i) => {
+    cart.splice(i, 1);
+    renderCart();
+  };
+
+  document.getElementById('btn-add-product')?.addEventListener('click', () => {
+    const sel = document.getElementById('n-product');
+    const productId = sel.value;
+    if (!productId) { showToast('Selecciona un producto', true); return; }
+    const opt = sel.options[sel.selectedIndex];
+    const price = parseFloat(opt.dataset.price);
+    const existing = cart.find(c => c.product_id === productId);
+    if (existing) { existing.quantity++; }
+    else { cart.push({ product_id: productId, name: opt.textContent.split(' — ')[0], unit_price: price, quantity: 1 }); }
+    sel.value = '';
+    renderCart();
+  });
+
+  // Mostrar/ocultar dirección según tipo de entrega
+  document.getElementById('n-delivery')?.addEventListener('change', function() {
+    document.getElementById('address-group').style.display = this.value === 'domicilio' ? 'block' : 'none';
+  });
+
+  document.getElementById('btn-new-order')?.addEventListener('click', openNewModal);
+  document.getElementById('new-close')?.addEventListener('click', () => { newOverlay.classList.remove('open'); });
+  document.getElementById('new-cancel')?.addEventListener('click', () => { newOverlay.classList.remove('open'); });
+  newOverlay?.addEventListener('click', e => { if (e.target === newOverlay) newOverlay.classList.remove('open'); });
 
   document.getElementById('btn-create-order')?.addEventListener('click', async () => {
-    const { error } = await supabase.from('orders').insert({
-      customer_id: currentUserId,
-      status: 'pendiente',
-      delivery_type: document.getElementById('n-delivery').value,
-      delivery_address: document.getElementById('n-address').value || null,
-      total: parseFloat(document.getElementById('n-total').value) || 0,
-      notes: document.getElementById('n-notes').value || null,
-    });
-    if (error) { showToast('Error: ' + error.message, true); return; }
-    showToast('Pedido creado ✓');
+    if (cart.length === 0) { showToast('Agrega al menos un producto', true); return; }
+    const delivery_type = document.getElementById('n-delivery').value;
+    const delivery_address = document.getElementById('n-address').value.trim() || null;
+    if (delivery_type === 'domicilio' && !delivery_address) { showToast('Ingresa la dirección de entrega', true); return; }
+    const total = cart.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
+
+    // 1. Crear el pedido
+    const { data: newOrder, error: orderError } = await supabase
+      .from('orders')
+      .insert({
+        customer_id: currentUserId,
+        status: 'pendiente',
+        delivery_type,
+        delivery_address,
+        total,
+        notes: document.getElementById('n-notes').value.trim() || null,
+      })
+      .select('id')
+      .single();
+
+    if (orderError) { showToast('Error al crear pedido: ' + orderError.message, true); return; }
+
+    // 2. Insertar order_items
+    const items = cart.map(i => ({
+      order_id: newOrder.id,
+      product_id: i.product_id,
+      quantity: i.quantity,
+      unit_price: i.unit_price,
+    }));
+    const { error: itemsError } = await supabase.from('order_items').insert(items);
+    if (itemsError) { showToast('Pedido creado pero error en productos: ' + itemsError.message, true); return; }
+
+    showToast('¡Pedido creado con éxito! ✓');
     newOverlay.classList.remove('open');
     setTimeout(() => window.location.reload(), 800);
   });

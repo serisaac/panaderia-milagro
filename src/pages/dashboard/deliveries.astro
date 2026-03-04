@@ -1,0 +1,726 @@
+---
+import { createClient } from '@supabase/supabase-js';
+
+const supabase = createClient(
+  'https://qjxhmgbumghawwdjtvmd.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+);
+
+const accessToken = Astro.cookies.get('sb-access-token')?.value;
+let user = null;
+if (accessToken) {
+  const { data } = await supabase.auth.getUser(accessToken);
+  user = data?.user ?? null;
+}
+if (!user) return Astro.redirect('/auth/login');
+
+const { data: profile } = await supabase
+  .from('profiles')
+  .select('full_name, role')
+  .eq('id', user.id)
+  .single();
+
+const role = profile?.role ?? 'cliente';
+const canEdit = role === 'admin' || role === 'empleado';
+const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0];
+
+interface Delivery {
+  id: string;
+  order_id: string | null;
+  address: string | null;
+  status: string;
+  estimated_time: string | null;
+  delivered_at: string | null;
+  driver_name: string | null;
+  orders?: { total: number; profiles?: { full_name: string | null } | null } | null;
+}
+
+const { data: rawDeliveries } = await supabase
+  .from('deliveries')
+  .select('*, orders(total, profiles!orders_customer_id_fkey(full_name))')
+  .order('estimated_time', { ascending: true });
+
+const deliveries: Delivery[] = (rawDeliveries ?? []) as Delivery[];
+
+const total = deliveries.length;
+const asignado   = deliveries.filter((d: Delivery) => d.status === 'asignado').length;
+const enCamino   = deliveries.filter((d: Delivery) => d.status === 'en_camino').length;
+const entregado  = deliveries.filter((d: Delivery) => d.status === 'entregado').length;
+const cancelado  = deliveries.filter((d: Delivery) => d.status === 'cancelado').length;
+
+function fmtDate(ts: string | null) {
+  if (!ts) return '—';
+  return new Date(ts).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+// Pre-process for template
+const rows = deliveries.map((d: Delivery) => ({
+  ...d,
+  customerName: d.orders?.profiles?.full_name ?? 'Cliente',
+  orderTotal: d.orders?.total ? `$${Number(d.orders.total).toFixed(2)}` : '—',
+  estimatedStr: fmtDate(d.estimated_time),
+  deliveredStr: fmtDate(d.delivered_at),
+  shortId: d.id.slice(-6).toUpperCase(),
+  shortOrder: d.order_id ? d.order_id.slice(-6).toUpperCase() : '—',
+}));
+---
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Entregas — Panadería Milagro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --cafe-oscuro: #2C1810; --cafe-medio: #5C3317; --cafe-suave: #8B6914;
+      --dorado: #C9973A; --dorado-claro: #E8C97A;
+      --crema: #FDF6EC; --crema-oscura: #F5E8D0; --crema-borde: #EDD9B0;
+      --texto-oscuro: #1A0F08; --texto-medio: #5C3D1E; --texto-suave: #9B7B4A;
+      --azul: #1A5A9A; --azul-bg: rgba(58,122,170,0.1);
+      --verde: #3A7A39; --verde-bg: rgba(91,140,90,0.12);
+      --amarillo: #8B6914; --amarillo-bg: rgba(232,201,122,0.2);
+      --rojo: #9A3A3A; --rojo-bg: rgba(176,80,80,0.1);
+      --sidebar-w: 260px; --t: 0.25s cubic-bezier(0.4,0,0.2,1);
+    }
+    html, body { height: 100%; font-family: 'Jost', sans-serif; background: var(--crema); color: var(--texto-oscuro); -webkit-font-smoothing: antialiased; }
+    .layout { display: flex; min-height: 100vh; }
+
+    /* SIDEBAR */
+    .sidebar { width: var(--sidebar-w); background: var(--cafe-oscuro); position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; display: flex; flex-direction: column; overflow: hidden; }
+    .sidebar::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 120% 60% at 50% -10%, rgba(201,151,58,0.18) 0%, transparent 60%); pointer-events: none; }
+    .sidebar-logo { padding: 2rem 1.75rem 1.5rem; border-bottom: 1px solid rgba(201,151,58,0.2); }
+    .logo-icon { width: 42px; height: 42px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); border-radius: 12px; display: flex; align-items: center; justify-content: center; margin-bottom: 0.75rem; box-shadow: 0 4px 16px rgba(201,151,58,0.35); }
+    .logo-icon svg { width: 22px; height: 22px; color: var(--cafe-oscuro); }
+    .sidebar-logo h1 { font-family: 'Cormorant Garamond', serif; font-size: 1.35rem; font-weight: 600; color: var(--crema); letter-spacing: 0.02em; }
+    .sidebar-logo p { font-size: 0.7rem; font-weight: 300; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dorado-claro); margin-top: 0.15rem; opacity: 0.8; }
+    .sidebar-nav { flex: 1; padding: 1.25rem 0.75rem; overflow-y: auto; scrollbar-width: none; }
+    .sidebar-nav::-webkit-scrollbar { display: none; }
+    .nav-label { font-size: 0.62rem; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(201,151,58,0.5); font-weight: 500; padding: 0.5rem 1rem 0.4rem; }
+    .nav-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 1rem; border-radius: 10px; color: rgba(253,246,236,0.65); text-decoration: none; font-size: 0.875rem; transition: all var(--t); margin-bottom: 0.15rem; position: relative; }
+    .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.7; transition: opacity var(--t); }
+    .nav-item:hover { background: rgba(201,151,58,0.1); color: var(--dorado-claro); }
+    .nav-item:hover svg { opacity: 1; }
+    .nav-item.active { background: linear-gradient(135deg, rgba(201,151,58,0.2), rgba(201,151,58,0.08)); color: var(--dorado-claro); font-weight: 500; }
+    .nav-item.active svg { opacity: 1; color: var(--dorado); }
+    .nav-item.active::before { content: ''; position: absolute; left: 0; top: 20%; bottom: 20%; width: 3px; background: var(--dorado); border-radius: 0 2px 2px 0; }
+    .sidebar-footer { padding: 1rem 0.75rem 1.5rem; border-top: 1px solid rgba(201,151,58,0.15); }
+    .user-card { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; border-radius: 10px; background: rgba(201,151,58,0.07); margin-bottom: 0.5rem; }
+    .user-avatar { width: 36px; height: 36px; background: linear-gradient(135deg, var(--dorado), var(--cafe-suave)); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'Cormorant Garamond', serif; font-size: 1rem; font-weight: 600; color: var(--crema); flex-shrink: 0; }
+    .user-name { font-size: 0.8rem; font-weight: 500; color: var(--crema); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-role { font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dorado-claro); opacity: 0.75; }
+    .logout-btn { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.55rem 0.75rem; background: transparent; border: 1px solid rgba(201,151,58,0.15); border-radius: 8px; color: rgba(253,246,236,0.5); font-family: 'Jost', sans-serif; font-size: 0.775rem; cursor: pointer; transition: all var(--t); white-space: nowrap; line-height: 1.2; }
+    .logout-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .logout-btn:hover { background: rgba(180,60,40,0.15); border-color: rgba(180,60,40,0.3); color: #E88; }
+
+    /* MAIN */
+    .main { margin-left: var(--sidebar-w); flex: 1; display: flex; flex-direction: column; }
+    .topbar { height: 64px; background: var(--crema); border-bottom: 1px solid var(--crema-borde); display: flex; align-items: center; padding: 0 2rem; position: sticky; top: 0; z-index: 50; }
+    .breadcrumb { font-size: 0.8rem; color: var(--texto-suave); display: flex; align-items: center; gap: 0.4rem; }
+    .breadcrumb a { color: var(--texto-suave); text-decoration: none; }
+    .breadcrumb a:hover { color: var(--dorado); }
+    .breadcrumb span { color: var(--texto-oscuro); font-weight: 500; }
+    .content { padding: 2.5rem 2rem; flex: 1; }
+    .page-header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 2rem; gap: 1rem; }
+    .page-eyebrow { font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dorado); font-weight: 500; margin-bottom: 0.3rem; }
+    .page-title { font-family: 'Cormorant Garamond', serif; font-size: 2.25rem; font-weight: 500; color: var(--cafe-oscuro); line-height: 1.1; }
+    .btn-primary { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.7rem 1.4rem; background: var(--cafe-oscuro); color: var(--dorado-claro); border: none; border-radius: 10px; font-family: 'Jost', sans-serif; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: all var(--t); }
+    .btn-primary svg { width: 16px; height: 16px; }
+    .btn-primary:hover { background: var(--cafe-medio); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(44,24,16,0.25); }
+
+    /* STATS */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .stat-card { background: white; border: 1px solid var(--crema-borde); border-radius: 14px; padding: 1.1rem 1.25rem; display: flex; align-items: center; gap: 0.85rem; transition: transform var(--t); }
+    .stat-card:hover { transform: translateY(-2px); }
+    .stat-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .stat-value { font-family: 'Cormorant Garamond', serif; font-size: 1.75rem; font-weight: 600; color: var(--cafe-oscuro); line-height: 1; }
+    .stat-label { font-size: 0.72rem; color: var(--texto-suave); margin-top: 0.1rem; }
+
+    /* TOOLBAR */
+    .toolbar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+    .search-wrap { position: relative; flex: 1; min-width: 220px; max-width: 340px; }
+    .search-wrap svg { position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--texto-suave); pointer-events: none; }
+    .search-input { width: 100%; padding: 0.6rem 0.85rem 0.6rem 2.4rem; border: 1px solid var(--crema-borde); border-radius: 9px; background: white; font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--texto-oscuro); transition: all var(--t); }
+    .search-input:focus { outline: none; border-color: var(--dorado); box-shadow: 0 0 0 3px rgba(201,151,58,0.12); }
+    .search-input::placeholder { color: var(--texto-suave); }
+    .filter-select { padding: 0.6rem 0.9rem; border: 1px solid var(--crema-borde); border-radius: 9px; background: white; font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--texto-oscuro); cursor: pointer; }
+    .filter-select:focus { outline: none; border-color: var(--dorado); }
+
+    /* TABLE */
+    .table-wrap { background: white; border: 1px solid var(--crema-borde); border-radius: 16px; overflow: hidden; }
+    .del-table { width: 100%; border-collapse: collapse; }
+    .del-table th { padding: 0.85rem 1.25rem; text-align: left; font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-suave); font-weight: 500; background: var(--crema); border-bottom: 1px solid var(--crema-borde); white-space: nowrap; }
+    .del-table td { padding: 1rem 1.25rem; border-bottom: 1px solid var(--crema-borde); font-size: 0.875rem; color: var(--texto-medio); vertical-align: middle; }
+    .del-table tr:last-child td { border-bottom: none; }
+    .del-table tr:hover td { background: var(--crema); cursor: pointer; }
+    .del-id { font-family: 'Cormorant Garamond', serif; font-size: 1rem; font-weight: 600; color: var(--cafe-oscuro); }
+    .customer-name { font-weight: 500; color: var(--cafe-oscuro); }
+    .address-cell { font-size: 0.82rem; color: var(--texto-suave); max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .driver-cell { display: flex; align-items: center; gap: 0.45rem; }
+    .driver-avatar { width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, var(--dorado), var(--cafe-suave)); display: flex; align-items: center; justify-content: center; font-family: 'Cormorant Garamond', serif; font-size: 0.75rem; font-weight: 600; color: var(--crema); flex-shrink: 0; }
+    .driver-none { font-size: 0.8rem; color: var(--crema-borde); font-style: italic; }
+
+    /* STATUS BADGES */
+    .status-badge { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; }
+    .status-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.8; }
+    .s-asignado  { background: var(--amarillo-bg); color: var(--amarillo); border: 1px solid rgba(201,151,58,0.3); }
+    .s-en_camino { background: var(--azul-bg); color: var(--azul); border: 1px solid rgba(58,122,170,0.25); }
+    .s-entregado { background: var(--verde-bg); color: var(--verde); border: 1px solid rgba(91,140,90,0.25); }
+    .s-cancelado { background: var(--rojo-bg); color: var(--rojo); border: 1px solid rgba(176,80,80,0.2); }
+
+    /* ACTIONS */
+    .action-btn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--crema-borde); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--texto-suave); transition: all var(--t); }
+    .action-btn svg { width: 13px; height: 13px; }
+    .action-btn:hover { background: var(--crema-oscura); color: var(--cafe-oscuro); border-color: var(--dorado); }
+    .action-btn.danger:hover { background: var(--rojo-bg); color: var(--rojo); border-color: rgba(176,80,80,0.3); }
+    .td-actions { display: flex; gap: 0.35rem; }
+
+    /* EMPTY */
+    .empty-state { text-align: center; padding: 5rem 2rem; }
+    .empty-icon { width: 72px; height: 72px; background: var(--crema-oscura); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1.5rem; }
+    .empty-icon svg { width: 32px; height: 32px; color: var(--texto-suave); }
+    .empty-state h3 { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-weight: 500; color: var(--cafe-oscuro); margin-bottom: 0.5rem; }
+    .empty-state p { font-size: 0.875rem; color: var(--texto-suave); }
+
+    /* MODAL */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(28,14,8,0.55); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1.5rem; opacity: 0; pointer-events: none; transition: opacity var(--t); }
+    .modal-overlay.open { opacity: 1; pointer-events: all; }
+    .modal { background: var(--crema); border-radius: 20px; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; box-shadow: 0 24px 80px rgba(28,14,8,0.3); transform: translateY(16px) scale(0.98); transition: transform var(--t); }
+    .modal-overlay.open .modal { transform: translateY(0) scale(1); }
+    .modal-header { padding: 1.75rem 2rem 1.25rem; border-bottom: 1px solid var(--crema-borde); display: flex; align-items: center; justify-content: space-between; }
+    .modal-title { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-weight: 600; color: var(--cafe-oscuro); }
+    .modal-close { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--crema-borde); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--texto-suave); transition: all var(--t); }
+    .modal-close:hover { background: var(--crema-oscura); }
+    .modal-close svg { width: 16px; height: 16px; }
+    .modal-body { padding: 1.5rem 2rem 2rem; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .form-group { margin-bottom: 1.15rem; }
+    .form-group.full { grid-column: 1/-1; }
+    .form-label { display: block; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-medio); margin-bottom: 0.45rem; }
+    .form-input, .form-select, .form-textarea { width: 100%; padding: 0.7rem 0.9rem; border: 1px solid var(--crema-borde); border-radius: 10px; background: white; font-family: 'Jost', sans-serif; font-size: 0.875rem; color: var(--texto-oscuro); transition: all var(--t); }
+    .form-input:focus, .form-select:focus, .form-textarea:focus { outline: none; border-color: var(--dorado); box-shadow: 0 0 0 3px rgba(201,151,58,0.12); }
+    .form-input::placeholder { color: var(--texto-suave); }
+    .modal-footer { display: flex; gap: 0.75rem; justify-content: flex-end; padding-top: 1rem; border-top: 1px solid var(--crema-borde); margin-top: 0.5rem; }
+    .btn-secondary { padding: 0.65rem 1.2rem; border: 1px solid var(--crema-borde); border-radius: 10px; background: transparent; font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--texto-medio); cursor: pointer; transition: all var(--t); }
+    .btn-secondary:hover { background: var(--crema-oscura); }
+
+    /* DETAIL MODAL */
+    .detail-section { margin-bottom: 1.5rem; }
+    .detail-section-title { font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dorado); font-weight: 500; margin-bottom: 0.75rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--crema-borde); }
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .detail-label { font-size: 0.72rem; color: var(--texto-suave); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 0.2rem; }
+    .detail-value { font-size: 0.9rem; color: var(--cafe-oscuro); font-weight: 500; }
+    .detail-full { grid-column: 1/-1; }
+
+    /* DELETE */
+    .delete-overlay { position: fixed; inset: 0; background: rgba(28,14,8,0.55); backdrop-filter: blur(4px); z-index: 300; display: flex; align-items: center; justify-content: center; padding: 1.5rem; opacity: 0; pointer-events: none; transition: opacity var(--t); }
+    .delete-overlay.open { opacity: 1; pointer-events: all; }
+    .delete-modal { background: var(--crema); border-radius: 16px; padding: 2rem; max-width: 400px; width: 100%; text-align: center; box-shadow: 0 24px 80px rgba(28,14,8,0.3); transform: scale(0.95); transition: transform var(--t); }
+    .delete-overlay.open .delete-modal { transform: scale(1); }
+    .delete-icon { width: 56px; height: 56px; background: var(--rojo-bg); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; }
+    .delete-icon svg { width: 24px; height: 24px; color: var(--rojo); }
+    .delete-modal h3 { font-family: 'Cormorant Garamond', serif; font-size: 1.35rem; font-weight: 600; color: var(--cafe-oscuro); margin-bottom: 0.5rem; }
+    .delete-modal p { font-size: 0.85rem; color: var(--texto-suave); margin-bottom: 1.5rem; line-height: 1.5; }
+    .delete-actions { display: flex; gap: 0.75rem; }
+    .btn-danger { flex: 1; padding: 0.7rem; border: none; border-radius: 10px; background: #9A3A3A; color: white; font-family: 'Jost', sans-serif; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: all var(--t); }
+    .btn-danger:hover { background: #7A2A2A; }
+
+    /* TOAST */
+    .toast { position: fixed; bottom: 2rem; right: 2rem; background: var(--cafe-oscuro); color: var(--crema); padding: 0.85rem 1.25rem; border-radius: 12px; font-size: 0.85rem; box-shadow: 0 8px 32px rgba(28,14,8,0.25); display: flex; align-items: center; gap: 0.6rem; z-index: 400; transform: translateY(8px); opacity: 0; transition: all var(--t); pointer-events: none; }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast svg { width: 16px; height: 16px; color: var(--dorado); flex-shrink: 0; }
+
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+<div class="layout">
+
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4" stroke-linecap="round"/><circle cx="12" cy="14" r="2" fill="currentColor" stroke="none"/></svg>
+      </div>
+      <h1>Panadería Milagro</h1>
+      <p>Artesanal desde 1985</p>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-label">Navegación</div>
+      <a href="/dashboard" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>Inicio</a>
+      <a href="/dashboard/orders" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>Pedidos</a>
+      <a href="/dashboard/products" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>Productos</a>
+      <a href="/dashboard/inventory" class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>Inventario</a>
+      <a href="/dashboard/deliveries" class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas</a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-card">
+        <div class="user-avatar">{firstName?.[0]?.toUpperCase()}</div>
+        <div>
+          <div class="user-name">{profile?.full_name ?? user.email}</div>
+          <div class="user-role">{role}</div>
+        </div>
+      </div>
+      <button class="logout-btn" id="logout-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+        Cerrar sesión
+      </button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="breadcrumb">
+        <a href="/dashboard">Panadería Milagro</a>
+        <span>›</span>
+        <span>Entregas</span>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <p class="page-eyebrow">✦ Gestión de entregas</p>
+          <h1 class="page-title">Entregas</h1>
+        </div>
+        {canEdit && (
+          <button class="btn-primary" id="btn-new-delivery">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            Nueva entrega
+          </button>
+        )}
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <span class="stat-dot" style="background:var(--dorado)"></span>
+          <div><div class="stat-value">{total}</div><div class="stat-label">Total</div></div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-dot" style="background:#C9973A"></span>
+          <div><div class="stat-value">{asignado}</div><div class="stat-label">Asignadas</div></div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-dot" style="background:#1A5A9A"></span>
+          <div><div class="stat-value">{enCamino}</div><div class="stat-label">En camino</div></div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-dot" style="background:#3A7A39"></span>
+          <div><div class="stat-value">{entregado}</div><div class="stat-label">Entregadas</div></div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-dot" style="background:#9A3A3A"></span>
+          <div><div class="stat-value">{cancelado}</div><div class="stat-label">Canceladas</div></div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          <input type="text" class="search-input" id="search-input" placeholder="Buscar cliente, repartidor..." />
+        </div>
+        <select class="filter-select" id="filter-status">
+          <option value="">Todos los estados</option>
+          <option value="asignado">Asignado</option>
+          <option value="en_camino">En camino</option>
+          <option value="entregado">Entregado</option>
+          <option value="cancelado">Cancelado</option>
+        </select>
+      </div>
+
+      {rows.length === 0 && (
+        <div class="empty-state">
+          <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg></div>
+          <h3>Sin entregas aún</h3>
+          <p>Las entregas aparecerán aquí cuando se creen desde los pedidos.</p>
+        </div>
+      )}
+
+      {rows.length > 0 && (
+        <div class="table-wrap">
+          <table class="del-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Cliente</th>
+                <th>Dirección</th>
+                <th>Repartidor</th>
+                <th>Estado</th>
+                <th>Pedido</th>
+                <th>Fecha estimada</th>
+                {canEdit && <th>Acciones</th>}
+              </tr>
+            </thead>
+            <tbody id="table-body">
+              {rows.map((row) => (
+                <tr
+                  data-id={row.id}
+                  data-status={row.status}
+                  data-customer={row.customerName}
+                  data-driver={row.driver_name ?? ''}
+                  data-address={row.address ?? ''}
+                  data-order={row.shortOrder}
+                  data-total={row.orderTotal}
+                  data-estimated={row.estimatedStr}
+                  data-delivered={row.deliveredStr}
+                  data-order-id={row.order_id ?? ''}
+                >
+                  <td><span class="del-id">#{row.shortId}</span></td>
+                  <td><span class="customer-name">{row.customerName}</span></td>
+                  <td><span class="address-cell" title={row.address ?? ''}>{row.address ?? '—'}</span></td>
+                  <td>
+                    {row.driver_name
+                      ? <div class="driver-cell">
+                          <div class="driver-avatar">{row.driver_name[0].toUpperCase()}</div>
+                          <span>{row.driver_name}</span>
+                        </div>
+                      : <span class="driver-none">Sin asignar</span>
+                    }
+                  </td>
+                  <td><span class={`status-badge s-${row.status}`}>{row.status.replace('_', ' ')}</span></td>
+                  <td style="font-size:0.82rem;color:var(--texto-suave)">#{row.shortOrder}</td>
+                  <td style="font-size:0.82rem;color:var(--texto-suave)">{row.estimatedStr}</td>
+                  {canEdit && (
+                    <td>
+                      <div class="td-actions">
+                        <button class="action-btn btn-view" title="Ver detalle">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                        <button class="action-btn btn-edit" title="Editar">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        </button>
+                        <button class="action-btn danger btn-delete" title="Eliminar">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+                        </button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </main>
+  </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal-overlay" id="detail-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title" id="detail-title">Detalle de entrega</h2>
+      <button class="modal-close" id="detail-close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="detail-section">
+        <div class="detail-section-title">Información</div>
+        <div class="detail-grid">
+          <div><div class="detail-label">Estado</div><div class="detail-value" id="d-status"></div></div>
+          <div><div class="detail-label">Cliente</div><div class="detail-value" id="d-customer"></div></div>
+          <div><div class="detail-label">Repartidor</div><div class="detail-value" id="d-driver"></div></div>
+          <div><div class="detail-label">Pedido</div><div class="detail-value" id="d-order"></div></div>
+          <div><div class="detail-label">Total pedido</div><div class="detail-value" id="d-total"></div></div>
+          <div><div class="detail-label">Fecha estimada</div><div class="detail-value" id="d-estimated"></div></div>
+          <div><div class="detail-label">Entregado el</div><div class="detail-value" id="d-delivered"></div></div>
+          <div class="detail-full"><div class="detail-label">Dirección</div><div class="detail-value" id="d-address"></div></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="detail-close-btn">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT MODAL -->
+<div class="modal-overlay" id="edit-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title">Actualizar entrega</h2>
+      <button class="modal-close" id="edit-close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="editing-id" />
+      <div class="form-row">
+        <div class="form-group full">
+          <label class="form-label" for="f-status">Estado</label>
+          <select class="form-select" id="f-status">
+            <option value="asignado">Asignado</option>
+            <option value="en_camino">En camino</option>
+            <option value="entregado">Entregado</option>
+            <option value="cancelado">Cancelado</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="f-driver">Repartidor</label>
+          <input type="text" class="form-input" id="f-driver" placeholder="Nombre del repartidor" />
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="f-address">Dirección</label>
+          <input type="text" class="form-input" id="f-address" placeholder="Dirección de entrega" />
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="f-estimated">Fecha estimada</label>
+          <input type="datetime-local" class="form-input" id="f-estimated" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="edit-cancel">Cancelar</button>
+        <button class="btn-primary" id="btn-save">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+          Guardar cambios
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- NEW DELIVERY MODAL -->
+<div class="modal-overlay" id="new-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title">Nueva entrega</h2>
+      <button class="modal-close" id="new-close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group full">
+          <label class="form-label" for="n-order">Pedido</label>
+          <select class="form-select" id="n-order"><option value="">Seleccionar pedido...</option></select>
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="n-address">Dirección de entrega</label>
+          <input type="text" class="form-input" id="n-address" placeholder="Calle, número, colonia..." />
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="n-driver">Repartidor</label>
+          <input type="text" class="form-input" id="n-driver" placeholder="Nombre del repartidor" />
+        </div>
+        <div class="form-group full">
+          <label class="form-label" for="n-estimated">Fecha/hora estimada</label>
+          <input type="datetime-local" class="form-input" id="n-estimated" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="new-cancel">Cancelar</button>
+        <button class="btn-primary" id="btn-create">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Crear entrega
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- DELETE -->
+<div class="delete-overlay" id="delete-overlay">
+  <div class="delete-modal">
+    <div class="delete-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg></div>
+    <h3>¿Eliminar entrega?</h3>
+    <p id="delete-msg">Esta acción no se puede deshacer.</p>
+    <div class="delete-actions">
+      <button class="btn-secondary" id="delete-cancel">Cancelar</button>
+      <button class="btn-danger" id="delete-confirm">Sí, eliminar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+  <span id="toast-msg">Guardado</span>
+</div>
+
+<script>
+
+// @ts-nocheck
+(async () => {
+  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  const supabase = createClient(
+    'https://qjxhmgbumghawwdjtvmd.supabase.co',
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+  );
+
+  function showToast(msg, isError = false) {
+    const t = document.getElementById('toast');
+    document.getElementById('toast-msg').textContent = msg;
+    t.style.background = isError ? '#7A2A2A' : '';
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  // Logout
+  document.getElementById('logout-btn')?.addEventListener('click', () => {
+    document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
+    document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+    window.location.href = '/auth/login';
+  });
+
+  // Search & filter
+  function applyFilters() {
+    const q = document.getElementById('search-input').value.toLowerCase();
+    const status = document.getElementById('filter-status').value;
+    document.querySelectorAll('#table-body tr').forEach(row => {
+      const customer = (row.dataset.customer ?? '').toLowerCase();
+      const driver = (row.dataset.driver ?? '').toLowerCase();
+      const matchQ = !q || customer.includes(q) || driver.includes(q);
+      const matchStatus = !status || row.dataset.status === status;
+      row.style.display = matchQ && matchStatus ? '' : 'none';
+    });
+  }
+  document.getElementById('search-input')?.addEventListener('input', applyFilters);
+  document.getElementById('filter-status')?.addEventListener('change', applyFilters);
+
+  // Row click → detail
+  document.querySelectorAll('#table-body tr').forEach(row => {
+    row.addEventListener('click', e => {
+      if (e.target.closest('.action-btn')) return;
+      openDetail(row);
+    });
+  });
+
+  // DETAIL
+  const detailOverlay = document.getElementById('detail-overlay');
+  function openDetail(row) {
+    document.getElementById('detail-title').textContent = `Entrega #${row.dataset.id.slice(-6).toUpperCase()}`;
+    document.getElementById('d-status').innerHTML = `<span class="status-badge s-${row.dataset.status}">${row.dataset.status.replace('_',' ')}</span>`;
+    document.getElementById('d-customer').textContent = row.dataset.customer || '—';
+    document.getElementById('d-driver').textContent = row.dataset.driver || 'Sin asignar';
+    document.getElementById('d-order').textContent = `#${row.dataset.order}`;
+    document.getElementById('d-total').textContent = row.dataset.total || '—';
+    document.getElementById('d-estimated').textContent = row.dataset.estimated || '—';
+    document.getElementById('d-delivered').textContent = row.dataset.delivered || '—';
+    document.getElementById('d-address').textContent = row.dataset.address || '—';
+    detailOverlay.classList.add('open');
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest('.btn-view')) {
+      const row = e.target.closest('tr');
+      if (row) openDetail(row);
+    }
+  });
+  document.getElementById('detail-close')?.addEventListener('click', () => detailOverlay.classList.remove('open'));
+  document.getElementById('detail-close-btn')?.addEventListener('click', () => detailOverlay.classList.remove('open'));
+  detailOverlay?.addEventListener('click', e => { if (e.target === detailOverlay) detailOverlay.classList.remove('open'); });
+
+  // EDIT
+  const editOverlay = document.getElementById('edit-overlay');
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.btn-edit');
+    if (!btn) return;
+    const row = btn.closest('tr');
+    if (!row) return;
+    document.getElementById('editing-id').value = row.dataset.id;
+    document.getElementById('f-status').value = row.dataset.status;
+    document.getElementById('f-driver').value = row.dataset.driver;
+    document.getElementById('f-address').value = row.dataset.address;
+    editOverlay.classList.add('open');
+  });
+  document.getElementById('edit-close')?.addEventListener('click', () => editOverlay.classList.remove('open'));
+  document.getElementById('edit-cancel')?.addEventListener('click', () => editOverlay.classList.remove('open'));
+  editOverlay?.addEventListener('click', e => { if (e.target === editOverlay) editOverlay.classList.remove('open'); });
+
+  document.getElementById('btn-save')?.addEventListener('click', async () => {
+    const id = document.getElementById('editing-id').value;
+    const status = document.getElementById('f-status').value;
+    const driver_name = document.getElementById('f-driver').value.trim() || null;
+    const address = document.getElementById('f-address').value.trim() || null;
+    const estimated_raw = document.getElementById('f-estimated').value;
+    const estimated_time = estimated_raw ? new Date(estimated_raw).toISOString() : null;
+
+    const update = { status, driver_name, address };
+    if (estimated_time) update.estimated_time = estimated_time;
+    if (status === 'entregado') update.delivered_at = new Date().toISOString();
+
+    const { error } = await supabase.from('deliveries').update(update).eq('id', id);
+    if (error) { showToast('Error: ' + error.message, true); return; }
+    showToast('Entrega actualizada ✓');
+    editOverlay.classList.remove('open');
+    setTimeout(() => window.location.reload(), 800);
+  });
+
+  // NEW DELIVERY
+  const newOverlay = document.getElementById('new-overlay');
+  async function openNewModal() {
+    const { data: orders } = await supabase
+      .from('orders')
+      .select('id, total, profiles!orders_customer_id_fkey(full_name)')
+      .eq('delivery_type', 'domicilio')
+      .not('status', 'eq', 'cancelado')
+      .order('created_at', { ascending: false });
+
+    const select = document.getElementById('n-order');
+    select.innerHTML = '<option value="">Seleccionar pedido...</option>';
+    (orders ?? []).forEach(o => {
+      const opt = document.createElement('option');
+      opt.value = o.id;
+      opt.textContent = `#${o.id.slice(-6).toUpperCase()} — ${o.profiles?.full_name ?? 'Cliente'} — $${Number(o.total).toFixed(2)}`;
+      select.appendChild(opt);
+    });
+
+    // Pre-fill date with next hour
+    const next = new Date(); next.setHours(next.getHours() + 1, 0, 0, 0);
+    document.getElementById('n-estimated').value = next.toISOString().slice(0,16);
+    newOverlay.classList.add('open');
+  }
+  document.getElementById('btn-new-delivery')?.addEventListener('click', openNewModal);
+  document.getElementById('new-close')?.addEventListener('click', () => newOverlay.classList.remove('open'));
+  document.getElementById('new-cancel')?.addEventListener('click', () => newOverlay.classList.remove('open'));
+  newOverlay?.addEventListener('click', e => { if (e.target === newOverlay) newOverlay.classList.remove('open'); });
+
+  // Auto-fill address from order
+  document.getElementById('n-order')?.addEventListener('change', async function() {
+    if (!this.value) return;
+    const { data } = await supabase.from('orders').select('delivery_address').eq('id', this.value).single();
+    if (data?.delivery_address) {
+      document.getElementById('n-address').value = data.delivery_address;
+    }
+  });
+
+  document.getElementById('btn-create')?.addEventListener('click', async () => {
+    const order_id = document.getElementById('n-order').value;
+    const address = document.getElementById('n-address').value.trim();
+    const driver_name = document.getElementById('n-driver').value.trim() || null;
+    const estimated_raw = document.getElementById('n-estimated').value;
+
+    if (!order_id || !address) { showToast('Pedido y dirección son requeridos', true); return; }
+
+    const { error } = await supabase.from('deliveries').insert({
+      order_id,
+      address,
+      driver_name,
+      status: 'asignado',
+      estimated_time: estimated_raw ? new Date(estimated_raw).toISOString() : null,
+    });
+    if (error) { showToast('Error: ' + error.message, true); return; }
+    showToast('Entrega creada ✓');
+    newOverlay.classList.remove('open');
+    setTimeout(() => window.location.reload(), 800);
+  });
+
+  // DELETE
+  let pendingDeleteId = null;
+  const deleteOverlay = document.getElementById('delete-overlay');
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.btn-delete');
+    if (!btn) return;
+    const row = btn.closest('tr');
+    pendingDeleteId = row?.dataset.id;
+    document.getElementById('delete-msg').textContent = `La entrega #${pendingDeleteId?.slice(-6).toUpperCase()} será eliminada permanentemente.`;
+    deleteOverlay.classList.add('open');
+  });
+  document.getElementById('delete-cancel')?.addEventListener('click', () => { deleteOverlay.classList.remove('open'); pendingDeleteId = null; });
+  document.getElementById('delete-confirm')?.addEventListener('click', async () => {
+    if (!pendingDeleteId) return;
+    const { error } = await supabase.from('deliveries').delete().eq('id', pendingDeleteId);
+    deleteOverlay.classList.remove('open');
+    if (error) { showToast('Error al eliminar', true); return; }
+    showToast('Entrega eliminada');
+    setTimeout(() => window.location.reload(), 800);
+  });
+})();
+</script>
+</body>
+</html>

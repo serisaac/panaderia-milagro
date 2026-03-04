@@ -1,0 +1,178 @@
+---
+import { createClient } from '@supabase/supabase-js';
+const supabase = createClient(
+  'https://qjxhmgbumghawwdjtvmd.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+);
+const accessToken = Astro.cookies.get('sb-access-token')?.value;
+let user = null;
+if (accessToken) { const { data } = await supabase.auth.getUser(accessToken); user = data?.user ?? null; }
+if (!user) return Astro.redirect('/auth/login');
+const { data: profile } = await supabase.from('profiles').select('full_name, role').eq('id', user.id).single();
+if (profile?.role === 'admin' || profile?.role === 'empleado') return Astro.redirect('/dashboard');
+const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0];
+const { count: totalOrders } = await supabase.from('orders').select('id', { count: 'exact', head: true }).eq('customer_id', user.id);
+---
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Mi Perfil — Panadería Milagro</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{--cafe:#2C1810;--cafe-medio:#5C3317;--dorado:#C9973A;--dorado-claro:#E8C97A;--crema:#FDF6EC;--crema-o:#F5E8D0;--crema-b:#EDD9B0;--texto:#1A0F08;--texto-m:#5C3D1E;--texto-s:#9B7B4A;--t:0.22s cubic-bezier(0.4,0,0.2,1)}
+    html,body{min-height:100vh;font-family:'Jost',sans-serif;background:var(--crema);color:var(--texto);-webkit-font-smoothing:antialiased}
+    .nav{background:var(--cafe);position:sticky;top:0;z-index:100}
+    .nav-inner{max-width:1200px;margin:0 auto;padding:0 1.5rem;height:64px;display:flex;align-items:center;justify-content:space-between}
+    .nav-brand{display:flex;align-items:center;gap:0.75rem;text-decoration:none}
+    .nav-logo{width:36px;height:36px;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));border-radius:10px;display:flex;align-items:center;justify-content:center}
+    .nav-logo svg{width:18px;height:18px;color:var(--cafe)}
+    .nav-title{font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--crema)}
+    .nav-links{display:flex;align-items:center;gap:0.25rem}
+    .nav-link{display:flex;align-items:center;gap:0.4rem;padding:0.5rem 0.85rem;border-radius:8px;color:rgba(253,246,236,0.65);text-decoration:none;font-size:0.85rem;transition:all var(--t)}
+    .nav-link:hover,.nav-link.active{background:rgba(201,151,58,0.15);color:var(--dorado-claro)}
+    .nav-link svg{width:15px;height:15px}
+    .logout-btn{padding:0.4rem 0.85rem;border:1px solid rgba(201,151,58,0.2);border-radius:8px;background:transparent;color:rgba(253,246,236,0.5);font-family:'Jost',sans-serif;font-size:0.78rem;cursor:pointer;transition:all var(--t)}
+    .logout-btn:hover{background:rgba(180,60,40,0.15);color:#E88;border-color:rgba(180,60,40,0.3)}
+    .main{max-width:640px;margin:0 auto;padding:2.5rem 1.5rem}
+    .profile-hero{background:linear-gradient(135deg,var(--cafe),var(--cafe-medio));border-radius:20px;padding:2.5rem;margin-bottom:2rem;display:flex;align-items:center;gap:1.5rem;position:relative;overflow:hidden}
+    .profile-hero::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 100% 0%,rgba(201,151,58,0.2),transparent 60%);pointer-events:none}
+    .profile-avatar{width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));display:flex;align-items:center;justify-content:center;font-family:'Cormorant Garamond',serif;font-size:2rem;font-weight:600;color:var(--cafe);flex-shrink:0;box-shadow:0 4px 16px rgba(201,151,58,0.4)}
+    .profile-name{font-family:'Cormorant Garamond',serif;font-size:1.6rem;font-weight:600;color:var(--crema);margin-bottom:0.2rem}
+    .profile-email{font-size:0.85rem;color:rgba(253,246,236,0.65)}
+    .profile-badge{display:inline-flex;align-items:center;gap:0.3rem;padding:0.2rem 0.65rem;border-radius:20px;background:rgba(201,151,58,0.2);color:var(--dorado-claro);font-size:0.65rem;letter-spacing:0.12em;text-transform:uppercase;margin-top:0.4rem}
+    .card{background:white;border:1px solid var(--crema-b);border-radius:16px;padding:1.75rem;margin-bottom:1.25rem}
+    .card-title{font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--cafe);margin-bottom:1.25rem;padding-bottom:0.75rem;border-bottom:1px solid var(--crema-b)}
+    .form-label{display:block;font-size:0.72rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--texto-m);font-weight:500;margin-bottom:0.4rem}
+    .form-input{width:100%;padding:0.7rem 0.9rem;border:1px solid var(--crema-b);border-radius:10px;background:var(--crema);font-family:'Jost',sans-serif;font-size:0.875rem;color:var(--texto);transition:all var(--t);margin-bottom:1rem}
+    .form-input:focus{outline:none;border-color:var(--dorado);box-shadow:0 0 0 3px rgba(201,151,58,0.12)}
+    .form-input:disabled{opacity:0.6;cursor:not-allowed}
+    .btn-primary{padding:0.7rem 1.5rem;background:var(--cafe);color:var(--dorado-claro);border:none;border-radius:10px;font-family:'Jost',sans-serif;font-size:0.875rem;font-weight:500;cursor:pointer;transition:all var(--t)}
+    .btn-primary:hover{background:var(--cafe-medio)}
+    .stat-row{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+    .stat-box{background:var(--crema-o);border-radius:12px;padding:1.1rem;text-align:center}
+    .stat-val{font-family:'Cormorant Garamond',serif;font-size:2rem;font-weight:600;color:var(--cafe)}
+    .stat-lbl{font-size:0.75rem;color:var(--texto-s);margin-top:0.15rem}
+    .toast{position:fixed;bottom:2rem;right:2rem;background:var(--cafe);color:var(--crema);padding:0.85rem 1.25rem;border-radius:12px;font-size:0.85rem;box-shadow:0 8px 32px rgba(28,14,8,0.25);display:flex;align-items:center;gap:0.6rem;z-index:500;transform:translateY(8px);opacity:0;transition:all var(--t);pointer-events:none}
+    .toast.show{transform:translateY(0);opacity:1}
+    .toast svg{width:16px;height:16px;color:var(--dorado)}
+  </style>
+</head>
+<body>
+<nav class="nav">
+  <div class="nav-inner">
+    <a href="/tienda" class="nav-brand">
+      <div class="nav-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4" stroke-linecap="round"/><circle cx="12" cy="14" r="2" fill="currentColor" stroke="none"/></svg></div>
+      <span class="nav-title">Panadería Milagro</span>
+    </a>
+    <div class="nav-links">
+      <a href="/tienda" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Inicio</a>
+      <a href="/tienda/pedidos" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>Mis pedidos</a>
+      <a href="/tienda/entregas" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas</a>
+      <a href="/tienda/perfil" class="nav-link active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Perfil</a>
+    </div>
+    <div style="display:flex;align-items:center;gap:0.75rem">
+      <span style="font-size:0.8rem;color:rgba(253,246,236,0.65)">Hola, <strong style="color:var(--dorado-claro)">{firstName}</strong></span>
+      <button class="logout-btn" id="logout-btn">Salir</button>
+    </div>
+  </div>
+</nav>
+
+<main class="main">
+  <div class="profile-hero">
+    <div class="profile-avatar">{firstName?.[0]?.toUpperCase()}</div>
+    <div>
+      <div class="profile-name">{profile?.full_name ?? 'Cliente'}</div>
+      <div class="profile-email">{user.email}</div>
+      <div class="profile-badge">✦ Cliente</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="stat-row">
+      <div class="stat-box">
+        <div class="stat-val">{totalOrders ?? 0}</div>
+        <div class="stat-lbl">Pedidos realizados</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-val">🍞</div>
+        <div class="stat-lbl">Cliente Milagro</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Mis datos</div>
+    <label class="form-label">Nombre completo</label>
+    <input type="text" class="form-input" id="f-name" value={profile?.full_name ?? ''} placeholder="Tu nombre completo" />
+    <label class="form-label">Correo electrónico</label>
+    <input type="text" class="form-input" value={user.email} disabled />
+    <button class="btn-primary" id="btn-save">Guardar cambios</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Cambiar contraseña</div>
+    <label class="form-label">Nueva contraseña</label>
+    <input type="password" class="form-input" id="f-pass" placeholder="Mínimo 6 caracteres" />
+    <label class="form-label">Confirmar contraseña</label>
+    <input type="password" class="form-input" id="f-pass2" placeholder="Repite la contraseña" />
+    <button class="btn-primary" id="btn-pass">Cambiar contraseña</button>
+  </div>
+</main>
+
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+  <span id="toast-msg">Guardado</span>
+</div>
+
+<script>
+// @ts-nocheck
+(async () => {
+  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  const supabase = createClient(
+    'https://qjxhmgbumghawwdjtvmd.supabase.co',
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+  );
+  const getCookie = n => document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith(n+'='))?.split('=')[1];
+  const token = getCookie('sb-access-token');
+  let userId = null;
+  if (token) { const { data } = await supabase.auth.getUser(token); userId = data?.user?.id; }
+
+  function showToast(msg, isError = false) {
+    const t = document.getElementById('toast');
+    document.getElementById('toast-msg').textContent = msg;
+    t.style.background = isError ? '#7A2A2A' : '';
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+  }
+
+  document.getElementById('logout-btn')?.addEventListener('click', () => {
+    document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
+    document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+    window.location.href = '/auth/login';
+  });
+
+  document.getElementById('btn-save')?.addEventListener('click', async () => {
+    if (!userId) return;
+    const full_name = document.getElementById('f-name').value.trim();
+    const { error } = await supabase.from('profiles').update({ full_name }).eq('id', userId);
+    if (error) { showToast('Error: ' + error.message, true); return; }
+    showToast('Datos actualizados ✓');
+  });
+
+  document.getElementById('btn-pass')?.addEventListener('click', async () => {
+    const pass = document.getElementById('f-pass').value;
+    const pass2 = document.getElementById('f-pass2').value;
+    if (!pass || pass.length < 6) { showToast('Mínimo 6 caracteres', true); return; }
+    if (pass !== pass2) { showToast('Las contraseñas no coinciden', true); return; }
+    const { error } = await supabase.auth.updateUser({ password: pass });
+    if (error) { showToast('Error: ' + error.message, true); return; }
+    showToast('Contraseña actualizada ✓');
+    document.getElementById('f-pass').value = '';
+    document.getElementById('f-pass2').value = '';
+  });
+})();
+</script>
+</body>
+</html>

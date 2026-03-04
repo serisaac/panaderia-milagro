@@ -125,6 +125,8 @@ const registered = Astro.url.searchParams.get('registered')
   </div>
 
   <script>
+
+// @ts-nocheck
   (async () => {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm')
 
@@ -159,7 +161,19 @@ const registered = Astro.url.searchParams.get('registered')
       document.cookie = `sb-access-token=${data.session.access_token}; path=/; max-age=3600; SameSite=Strict`
       document.cookie = `sb-refresh-token=${data.session.refresh_token}; path=/; max-age=86400; SameSite=Strict`
 
-      window.location.href = '/dashboard'
+      // Redirigir según rol
+      const { data: profileData } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', data.user.id)
+        .single()
+
+      const role = profileData?.role ?? 'cliente'
+      if (role === 'admin' || role === 'empleado') {
+        window.location.href = '/dashboard'
+      } else {
+        window.location.href = '/tienda'
+      }
     })
   })();
   </script>
