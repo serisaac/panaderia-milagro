@@ -153,6 +153,7 @@ if (accessToken) {
   </div>
 
   <script define:vars={{ supabaseUrl: import.meta.env.PUBLIC_SUPABASE_URL, supabaseKey: import.meta.env.PUBLIC_SUPABASE_ANON_KEY }}>
+  (async () => {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm')
 
     const supabase = createClient(supabaseUrl, supabaseKey)
@@ -211,6 +212,7 @@ if (accessToken) {
 
       window.location.href = '/auth/login?registered=true'
     })
+  })();
   </script>
 </body>
 </html>
