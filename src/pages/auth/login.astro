@@ -124,17 +124,14 @@ const registered = Astro.url.searchParams.get('registered')
     </div>
   </div>
 
-  <script>
-    import { createClient } from '@supabase/supabase-js'
+  <script define:vars={{ supabaseUrl: import.meta.env.PUBLIC_SUPABASE_URL, supabaseKey: import.meta.env.PUBLIC_SUPABASE_ANON_KEY }}>
+    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm')
 
-    const supabase = createClient(
-      import.meta.env.PUBLIC_SUPABASE_URL,
-      import.meta.env.PUBLIC_SUPABASE_ANON_KEY
-    )
+    const supabase = createClient(supabaseUrl, supabaseKey)
 
-    const form = document.getElementById('loginForm') as HTMLFormElement
-    const btn = document.getElementById('submitBtn') as HTMLButtonElement
-    const errorMsg = document.getElementById('errorMsg') as HTMLDivElement
+    const form = document.getElementById('loginForm')
+    const btn = document.getElementById('submitBtn')
+    const errorMsg = document.getElementById('errorMsg')
 
     form?.addEventListener('submit', async (e) => {
       e.preventDefault()
@@ -142,8 +139,8 @@ const registered = Astro.url.searchParams.get('registered')
       btn.textContent = 'Verificando...'
       errorMsg.style.display = 'none'
 
-      const email = (document.getElementById('email') as HTMLInputElement).value
-      const password = (document.getElementById('password') as HTMLInputElement).value
+      const email = document.getElementById('email').value
+      const password = document.getElementById('password').value
 
       const { data, error } = await supabase.auth.signInWithPassword({ email, password })
 
@@ -155,7 +152,6 @@ const registered = Astro.url.searchParams.get('registered')
         return
       }
 
-      // Guardar tokens en cookies
       document.cookie = `sb-access-token=${data.session.access_token}; path=/; max-age=3600; SameSite=Strict`
       document.cookie = `sb-refresh-token=${data.session.refresh_token}; path=/; max-age=86400; SameSite=Strict`
 
