@@ -1,178 +1,587 @@
 ---
 import { createClient } from '@supabase/supabase-js';
+
 const supabase = createClient(
   'https://qjxhmgbumghawwdjtvmd.supabase.co',
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
 );
-const accessToken = Astro.cookies.get('sb-access-token')?.value;
+
+const accessToken  = Astro.cookies.get('sb-access-token')?.value;
+const refreshToken = Astro.cookies.get('sb-refresh-token')?.value;
 let user = null;
-if (accessToken) { const { data } = await supabase.auth.getUser(accessToken); user = data?.user ?? null; }
+
+if (accessToken) {
+  const { data } = await supabase.auth.getUser(accessToken);
+  user = data?.user ?? null;
+}
 if (!user) return Astro.redirect('/auth/login');
-const { data: profile } = await supabase.from('profiles').select('full_name, role').eq('id', user.id).single();
-if (profile?.role === 'admin' || profile?.role === 'empleado') return Astro.redirect('/dashboard');
-const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0];
-const { count: totalOrders } = await supabase.from('orders').select('id', { count: 'exact', head: true }).eq('customer_id', user.id);
+
+const { data: profile } = await supabase
+  .from('profiles')
+  .select('full_name, phone, address, role')
+  .eq('id', user.id)
+  .single();
+
+if (profile?.role === 'admin' || profile?.role === 'empleado')
+  return Astro.redirect('/dashboard');
+
+// Stats de actividad
+const { data: ordersStats } = await supabase
+  .from('orders')
+  .select('id, total, status')
+  .eq('customer_id', user.id);
+
+const totalPedidos  = ordersStats?.length ?? 0;
+const gastoTotal    = ordersStats?.reduce((s, o) => s + (o.total ?? 0), 0) ?? 0;
+const entregados    = ordersStats?.filter(o => o.status === 'entregado').length ?? 0;
+const cancelados    = ordersStats?.filter(o => o.status === 'cancelado').length ?? 0;
+
+function fmtCurrency(n: number) {
+  return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n);
+}
+
+const avatarInitials = (profile?.full_name ?? user.email ?? '?')
+  .split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase();
 ---
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Mi Perfil — Panadería Milagro</title>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet"/>
   <style>
-    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-    :root{--cafe:#2C1810;--cafe-medio:#5C3317;--dorado:#C9973A;--dorado-claro:#E8C97A;--crema:#FDF6EC;--crema-o:#F5E8D0;--crema-b:#EDD9B0;--texto:#1A0F08;--texto-m:#5C3D1E;--texto-s:#9B7B4A;--t:0.22s cubic-bezier(0.4,0,0.2,1)}
-    html,body{min-height:100vh;font-family:'Jost',sans-serif;background:var(--crema);color:var(--texto);-webkit-font-smoothing:antialiased}
-    .nav{background:var(--cafe);position:sticky;top:0;z-index:100}
-    .nav-inner{max-width:1200px;margin:0 auto;padding:0 1.5rem;height:64px;display:flex;align-items:center;justify-content:space-between}
-    .nav-brand{display:flex;align-items:center;gap:0.75rem;text-decoration:none}
-    .nav-logo{width:36px;height:36px;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));border-radius:10px;display:flex;align-items:center;justify-content:center}
-    .nav-logo svg{width:18px;height:18px;color:var(--cafe)}
-    .nav-title{font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--crema)}
-    .nav-links{display:flex;align-items:center;gap:0.25rem}
-    .nav-link{display:flex;align-items:center;gap:0.4rem;padding:0.5rem 0.85rem;border-radius:8px;color:rgba(253,246,236,0.65);text-decoration:none;font-size:0.85rem;transition:all var(--t)}
-    .nav-link:hover,.nav-link.active{background:rgba(201,151,58,0.15);color:var(--dorado-claro)}
-    .nav-link svg{width:15px;height:15px}
-    .logout-btn{padding:0.4rem 0.85rem;border:1px solid rgba(201,151,58,0.2);border-radius:8px;background:transparent;color:rgba(253,246,236,0.5);font-family:'Jost',sans-serif;font-size:0.78rem;cursor:pointer;transition:all var(--t)}
-    .logout-btn:hover{background:rgba(180,60,40,0.15);color:#E88;border-color:rgba(180,60,40,0.3)}
-    .main{max-width:640px;margin:0 auto;padding:2.5rem 1.5rem}
-    .profile-hero{background:linear-gradient(135deg,var(--cafe),var(--cafe-medio));border-radius:20px;padding:2.5rem;margin-bottom:2rem;display:flex;align-items:center;gap:1.5rem;position:relative;overflow:hidden}
-    .profile-hero::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 100% 0%,rgba(201,151,58,0.2),transparent 60%);pointer-events:none}
-    .profile-avatar{width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));display:flex;align-items:center;justify-content:center;font-family:'Cormorant Garamond',serif;font-size:2rem;font-weight:600;color:var(--cafe);flex-shrink:0;box-shadow:0 4px 16px rgba(201,151,58,0.4)}
-    .profile-name{font-family:'Cormorant Garamond',serif;font-size:1.6rem;font-weight:600;color:var(--crema);margin-bottom:0.2rem}
-    .profile-email{font-size:0.85rem;color:rgba(253,246,236,0.65)}
-    .profile-badge{display:inline-flex;align-items:center;gap:0.3rem;padding:0.2rem 0.65rem;border-radius:20px;background:rgba(201,151,58,0.2);color:var(--dorado-claro);font-size:0.65rem;letter-spacing:0.12em;text-transform:uppercase;margin-top:0.4rem}
-    .card{background:white;border:1px solid var(--crema-b);border-radius:16px;padding:1.75rem;margin-bottom:1.25rem}
-    .card-title{font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--cafe);margin-bottom:1.25rem;padding-bottom:0.75rem;border-bottom:1px solid var(--crema-b)}
-    .form-label{display:block;font-size:0.72rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--texto-m);font-weight:500;margin-bottom:0.4rem}
-    .form-input{width:100%;padding:0.7rem 0.9rem;border:1px solid var(--crema-b);border-radius:10px;background:var(--crema);font-family:'Jost',sans-serif;font-size:0.875rem;color:var(--texto);transition:all var(--t);margin-bottom:1rem}
-    .form-input:focus{outline:none;border-color:var(--dorado);box-shadow:0 0 0 3px rgba(201,151,58,0.12)}
-    .form-input:disabled{opacity:0.6;cursor:not-allowed}
-    .btn-primary{padding:0.7rem 1.5rem;background:var(--cafe);color:var(--dorado-claro);border:none;border-radius:10px;font-family:'Jost',sans-serif;font-size:0.875rem;font-weight:500;cursor:pointer;transition:all var(--t)}
-    .btn-primary:hover{background:var(--cafe-medio)}
-    .stat-row{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
-    .stat-box{background:var(--crema-o);border-radius:12px;padding:1.1rem;text-align:center}
-    .stat-val{font-family:'Cormorant Garamond',serif;font-size:2rem;font-weight:600;color:var(--cafe)}
-    .stat-lbl{font-size:0.75rem;color:var(--texto-s);margin-top:0.15rem}
-    .toast{position:fixed;bottom:2rem;right:2rem;background:var(--cafe);color:var(--crema);padding:0.85rem 1.25rem;border-radius:12px;font-size:0.85rem;box-shadow:0 8px 32px rgba(28,14,8,0.25);display:flex;align-items:center;gap:0.6rem;z-index:500;transform:translateY(8px);opacity:0;transition:all var(--t);pointer-events:none}
-    .toast.show{transform:translateY(0);opacity:1}
-    .toast svg{width:16px;height:16px;color:var(--dorado)}
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --cafe:         #2C1810;
+      --cafe-mid:     #5C3317;
+      --dorado:       #C9973A;
+      --dorado-claro: #E8C97A;
+      --dorado-pale:  #FDF0D5;
+      --crema:        #FDF6EC;
+      --crema-o:      #F5E8D0;
+      --crema-b:      #EDD9B0;
+      --texto:        #1A0F08;
+      --texto-m:      #5C3D1E;
+      --texto-s:      #9B7B4A;
+      --border:       #E8D5BC;
+      --white:        #FFFDF8;
+      --danger:       #B91C1C;
+      --danger-bg:    #FEF2F2;
+      --danger-border:#FECACA;
+      --success:      #15803D;
+      --success-bg:   #F0FDF4;
+      --t:            0.22s cubic-bezier(0.4,0,0.2,1);
+    }
+
+    html, body { min-height: 100vh; font-family: 'Jost', sans-serif; background: var(--crema); color: var(--texto); -webkit-font-smoothing: antialiased; }
+
+    /* ── NAV ── */
+    .nav { background: var(--cafe); position: sticky; top: 0; z-index: 100; border-bottom: 1px solid rgba(255,255,255,0.05); }
+    .nav-inner { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+    .nav-brand { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; flex-shrink: 0; }
+    .nav-logo { width: 34px; height: 34px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 1rem; }
+    .nav-brand-name { font-family: 'Cormorant Garamond', serif; font-size: 1.15rem; font-weight: 600; color: var(--crema); }
+    .nav-links { display: flex; align-items: center; gap: 0.15rem; flex: 1; justify-content: center; }
+    .nav-link { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 8px; color: rgba(253,246,236,0.6); text-decoration: none; font-size: 0.82rem; font-weight: 500; transition: all var(--t); white-space: nowrap; }
+    .nav-link svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .nav-link:hover { background: rgba(201,151,58,0.12); color: var(--dorado-claro); }
+    .nav-link.active { background: rgba(201,151,58,0.18); color: var(--dorado-claro); font-weight: 600; }
+    .nav-right { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
+    .nav-greeting { font-size: 0.8rem; color: rgba(253,246,236,0.55); white-space: nowrap; }
+    .nav-greeting strong { color: var(--dorado-claro); font-weight: 600; }
+    .logout-btn-nav { padding: 0.38rem 0.8rem; border: 1px solid rgba(201,151,58,0.2); border-radius: 7px; background: transparent; color: rgba(253,246,236,0.5); font-family: 'Jost', sans-serif; font-size: 0.78rem; cursor: pointer; transition: all var(--t); }
+    .logout-btn-nav:hover { background: rgba(180,60,40,0.15); color: #f87171; border-color: rgba(180,60,40,0.35); }
+
+    /* ── LAYOUT ── */
+    .main { max-width: 960px; margin: 0 auto; padding: 2.75rem 1.5rem 5rem; }
+    .page-eyebrow { font-size: 0.68rem; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dorado); margin-bottom: 0.35rem; }
+    .page-title { font-family: 'Cormorant Garamond', serif; font-size: 2.4rem; font-weight: 600; color: var(--cafe); letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 2.25rem; }
+
+    .grid { display: grid; grid-template-columns: 300px 1fr; gap: 1.5rem; align-items: start; }
+
+    /* ── SIDEBAR ── */
+    .sidebar { display: flex; flex-direction: column; gap: 1.25rem; }
+
+    /* Avatar card */
+    .avatar-card { background: var(--white); border: 1px solid var(--border); border-radius: 20px; padding: 2rem 1.5rem; display: flex; flex-direction: column; align-items: center; gap: 0; text-align: center; }
+    .avatar-wrap { position: relative; width: 96px; height: 96px; margin-bottom: 1rem; }
+    .avatar-img { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; border: 3px solid var(--dorado-claro); }
+    .avatar-initials { width: 96px; height: 96px; border-radius: 50%; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); color: var(--cafe); display: flex; align-items: center; justify-content: center; font-family: 'Cormorant Garamond', serif; font-size: 2rem; font-weight: 700; border: 3px solid var(--dorado-claro); }
+    .avatar-edit-btn { position: absolute; bottom: 2px; right: 2px; width: 28px; height: 28px; border-radius: 50%; background: var(--cafe); border: 2px solid var(--white); color: var(--dorado-claro); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background var(--t); }
+    .avatar-edit-btn:hover { background: var(--cafe-mid); }
+    .avatar-edit-btn svg { width: 13px; height: 13px; }
+    .avatar-input { display: none; }
+    .profile-name { font-family: 'Cormorant Garamond', serif; font-size: 1.3rem; font-weight: 700; color: var(--cafe); margin-bottom: 0.2rem; }
+    .profile-email { font-size: 0.78rem; color: var(--texto-s); margin-bottom: 1.25rem; word-break: break-all; }
+    .profile-role { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.85rem; background: var(--dorado-pale); border: 1px solid var(--crema-b); border-radius: 99px; font-size: 0.72rem; font-weight: 600; color: var(--cafe-mid); text-transform: uppercase; letter-spacing: 0.06em; }
+
+    /* Stats card */
+    .stats-card { background: var(--white); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; }
+    .stats-card-header { padding: 1rem 1.25rem 0.75rem; border-bottom: 1px solid var(--crema-o); }
+    .stats-card-title { font-size: 0.65rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-s); font-weight: 600; }
+    .stat-row { display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.25rem; border-bottom: 1px solid var(--crema-o); }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.82rem; color: var(--texto-m); }
+    .stat-label span { font-size: 1rem; }
+    .stat-value { font-family: 'Cormorant Garamond', serif; font-size: 1.1rem; font-weight: 700; color: var(--cafe); }
+    .stat-value.dorado { color: var(--dorado); }
+
+    /* Logout card */
+    .logout-card { background: var(--white); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; }
+    .logout-card-btn { width: 100%; padding: 1rem 1.25rem; display: flex; align-items: center; gap: 0.75rem; background: none; border: none; cursor: pointer; font-family: 'Jost', sans-serif; font-size: 0.875rem; font-weight: 500; color: var(--danger); transition: background var(--t); text-align: left; }
+    .logout-card-btn:hover { background: var(--danger-bg); }
+    .logout-card-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+    /* ── MAIN COL ── */
+    .main-col { display: flex; flex-direction: column; gap: 1.25rem; }
+
+    /* Section card */
+    .section-card { background: var(--white); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; }
+    .section-head { padding: 1.25rem 1.75rem; border-bottom: 1px solid var(--crema-o); display: flex; align-items: center; gap: 0.75rem; }
+    .section-icon { width: 36px; height: 36px; border-radius: 10px; background: var(--dorado-pale); display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0; }
+    .section-head-text {}
+    .section-title { font-family: 'Cormorant Garamond', serif; font-size: 1.1rem; font-weight: 700; color: var(--cafe); }
+    .section-sub { font-size: 0.75rem; color: var(--texto-s); margin-top: 0.1rem; }
+    .section-body { padding: 1.5rem 1.75rem; }
+
+    /* Form */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.25rem; }
+    .form-group { display: flex; flex-direction: column; gap: 0.4rem; }
+    .form-group.full { grid-column: 1 / -1; }
+    .form-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-s); }
+    .form-input {
+      width: 100%;
+      padding: 0.7rem 0.95rem;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      font-family: 'Jost', sans-serif;
+      font-size: 0.875rem;
+      color: var(--texto);
+      background: var(--crema);
+      transition: border-color var(--t), box-shadow var(--t), background var(--t);
+      outline: none;
+    }
+    .form-input:focus { border-color: var(--dorado); background: var(--white); box-shadow: 0 0 0 3px rgba(201,151,58,0.12); }
+    .form-input::placeholder { color: var(--texto-s); opacity: 0.6; }
+    textarea.form-input { resize: vertical; min-height: 80px; }
+
+    /* Password inputs wrap */
+    .input-wrap { position: relative; }
+    .input-wrap .form-input { padding-right: 2.75rem; }
+    .toggle-pw { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; color: var(--texto-s); padding: 0.25rem; display: flex; transition: color var(--t); }
+    .toggle-pw:hover { color: var(--dorado); }
+    .toggle-pw svg { width: 16px; height: 16px; }
+
+    /* Hint */
+    .form-hint { font-size: 0.72rem; color: var(--texto-s); margin-top: 0.2rem; }
+
+    /* Actions */
+    .form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--crema-o); }
+    .btn-save { display: inline-flex; align-items: center; gap: 0.5rem; background: var(--dorado); color: var(--cafe); font-family: 'Jost', sans-serif; font-weight: 600; font-size: 0.875rem; padding: 0.65rem 1.5rem; border-radius: 10px; border: none; cursor: pointer; transition: background var(--t), transform var(--t); }
+    .btn-save:hover { background: var(--dorado-claro); transform: translateY(-1px); }
+    .btn-save:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .btn-save svg { width: 15px; height: 15px; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 1.75rem; right: 1.75rem; z-index: 999;
+      display: flex; align-items: center; gap: 0.65rem;
+      padding: 0.85rem 1.25rem;
+      border-radius: 12px;
+      font-size: 0.875rem; font-weight: 500;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+      transform: translateY(100px); opacity: 0;
+      transition: transform 0.3s ease, opacity 0.3s ease;
+      pointer-events: none;
+    }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.success { background: var(--success-bg); color: var(--success); border: 1px solid #BBF7D0; }
+    .toast.error   { background: var(--danger-bg);  color: var(--danger);  border: 1px solid var(--danger-border); }
+    .toast svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+    /* Spinner */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { width: 15px; height: 15px; border: 2px solid rgba(44,24,16,0.2); border-top-color: var(--cafe); border-radius: 50%; animation: spin 0.7s linear infinite; }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .grid { grid-template-columns: 1fr; }
+      .form-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .page-title { font-size: 1.9rem; }
+      .section-body { padding: 1.25rem; }
+    }
   </style>
 </head>
 <body>
+
+<!-- NAV -->
 <nav class="nav">
   <div class="nav-inner">
     <a href="/tienda" class="nav-brand">
-      <div class="nav-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4" stroke-linecap="round"/><circle cx="12" cy="14" r="2" fill="currentColor" stroke="none"/></svg></div>
-      <span class="nav-title">Panadería Milagro</span>
+      <div class="nav-logo">🥐</div>
+      <span class="nav-brand-name">Panadería Milagro</span>
     </a>
     <div class="nav-links">
-      <a href="/tienda" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Inicio</a>
-      <a href="/tienda/pedidos" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>Mis pedidos</a>
-      <a href="/tienda/entregas" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas</a>
-      <a href="/tienda/perfil" class="nav-link active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Perfil</a>
+      <a href="/tienda" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Inicio
+      </a>
+      <a href="/tienda/pedidos" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"/></svg>Mis Pedidos
+      </a>
+      <a href="/tienda/entregas" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas
+      </a>
+      <a href="/tienda/perfil" class="nav-link active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Perfil
+      </a>
     </div>
-    <div style="display:flex;align-items:center;gap:0.75rem">
-      <span style="font-size:0.8rem;color:rgba(253,246,236,0.65)">Hola, <strong style="color:var(--dorado-claro)">{firstName}</strong></span>
-      <button class="logout-btn" id="logout-btn">Salir</button>
+    <div class="nav-right">
+      <span class="nav-greeting" id="nav-greeting-text">Hola, <strong>{profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0] ?? 'Cliente'}</strong></span>
+      <button class="logout-btn-nav" id="logout-nav">Salir</button>
     </div>
   </div>
 </nav>
 
+<!-- MAIN -->
 <main class="main">
-  <div class="profile-hero">
-    <div class="profile-avatar">{firstName?.[0]?.toUpperCase()}</div>
-    <div>
-      <div class="profile-name">{profile?.full_name ?? 'Cliente'}</div>
-      <div class="profile-email">{user.email}</div>
-      <div class="profile-badge">✦ Cliente</div>
-    </div>
-  </div>
+  <p class="page-eyebrow">✦ Tu cuenta</p>
+  <h1 class="page-title">Mi perfil</h1>
 
-  <div class="card">
-    <div class="stat-row">
-      <div class="stat-box">
-        <div class="stat-val">{totalOrders ?? 0}</div>
-        <div class="stat-lbl">Pedidos realizados</div>
+  <div class="grid">
+
+    <!-- ── SIDEBAR ── -->
+    <aside class="sidebar">
+
+      <!-- Avatar -->
+      <div class="avatar-card">
+        <div class="avatar-wrap">
+          <div class="avatar-initials" id="avatar-initials">{avatarInitials}</div>
+          <img class="avatar-img" id="avatar-img" src="" alt="Foto de perfil"
+            style="display:none" />
+          <label class="avatar-edit-btn" for="avatar-file" title="Cambiar foto">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+              <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
+              <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
+            </svg>
+          </label>
+          <input type="file" id="avatar-file" class="avatar-input" accept="image/*"/>
+        </div>
+        <div class="profile-name" id="sidebar-name">{profile?.full_name ?? 'Sin nombre'}</div>
+        <div class="profile-email">{user.email}</div>
+        <span class="profile-role">🧁 Cliente</span>
       </div>
-      <div class="stat-box">
-        <div class="stat-val">🍞</div>
-        <div class="stat-lbl">Cliente Milagro</div>
+
+      <!-- Stats -->
+      <div class="stats-card">
+        <div class="stats-card-header">
+          <div class="stats-card-title">Resumen de actividad</div>
+        </div>
+        <div class="stat-row">
+          <div class="stat-label"><span>🛒</span> Total pedidos</div>
+          <div class="stat-value">{totalPedidos}</div>
+        </div>
+        <div class="stat-row">
+          <div class="stat-label"><span>✅</span> Entregados</div>
+          <div class="stat-value">{entregados}</div>
+        </div>
+        <div class="stat-row">
+          <div class="stat-label"><span>❌</span> Cancelados</div>
+          <div class="stat-value">{cancelados}</div>
+        </div>
+        <div class="stat-row">
+          <div class="stat-label"><span>💰</span> Gasto total</div>
+          <div class="stat-value dorado">{fmtCurrency(gastoTotal)}</div>
+        </div>
       </div>
+
+      <!-- Logout -->
+      <div class="logout-card">
+        <button class="logout-card-btn" id="logout-main">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          Cerrar sesión
+        </button>
+      </div>
+
+    </aside>
+
+    <!-- ── MAIN COL ── -->
+    <div class="main-col">
+
+      <!-- Datos personales -->
+      <div class="section-card">
+        <div class="section-head">
+          <div class="section-icon">👤</div>
+          <div class="section-head-text">
+            <div class="section-title">Datos personales</div>
+            <div class="section-sub">Tu información de contacto y entrega</div>
+          </div>
+        </div>
+        <div class="section-body">
+          <form id="form-profile" autocomplete="off">
+            <div class="form-grid">
+              <div class="form-group full">
+                <label class="form-label" for="full_name">Nombre completo</label>
+                <input class="form-input" type="text" id="full_name" name="full_name"
+                  value={profile?.full_name ?? ''} placeholder="Tu nombre completo"/>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="phone">Teléfono</label>
+                <input class="form-input" type="tel" id="phone" name="phone"
+                  value={profile?.phone ?? ''} placeholder="10 dígitos"/>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="email_display">Correo electrónico</label>
+                <input class="form-input" type="email" id="email_display"
+                  value={user.email} disabled
+                  style="opacity:0.55; cursor:not-allowed; background:var(--crema-o)"/>
+                <span class="form-hint">El correo no se puede cambiar</span>
+              </div>
+              <div class="form-group full">
+                <label class="form-label" for="address">Dirección de entrega predeterminada</label>
+                <textarea class="form-input" id="address" name="address"
+                  placeholder="Calle, número, colonia, ciudad...">{profile?.address ?? ''}</textarea>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="btn-save" type="submit" id="btn-save-profile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                Guardar cambios
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Cambiar contraseña -->
+      <div class="section-card">
+        <div class="section-head">
+          <div class="section-icon">🔒</div>
+          <div class="section-head-text">
+            <div class="section-title">Cambiar contraseña</div>
+            <div class="section-sub">Mínimo 6 caracteres</div>
+          </div>
+        </div>
+        <div class="section-body">
+          <form id="form-password" autocomplete="off">
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="pw-new">Nueva contraseña</label>
+                <div class="input-wrap">
+                  <input class="form-input" type="password" id="pw-new" name="pw-new"
+                    placeholder="Mínimo 6 caracteres"/>
+                  <button type="button" class="toggle-pw" data-target="pw-new">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="pw-confirm">Confirmar contraseña</label>
+                <div class="input-wrap">
+                  <input class="form-input" type="password" id="pw-confirm" name="pw-confirm"
+                    placeholder="Repite la contraseña"/>
+                  <button type="button" class="toggle-pw" data-target="pw-confirm">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button class="btn-save" type="submit" id="btn-save-pw">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0110 0v4"/>
+                </svg>
+                Actualizar contraseña
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
     </div>
-  </div>
-
-  <div class="card">
-    <div class="card-title">Mis datos</div>
-    <label class="form-label">Nombre completo</label>
-    <input type="text" class="form-input" id="f-name" value={profile?.full_name ?? ''} placeholder="Tu nombre completo" />
-    <label class="form-label">Correo electrónico</label>
-    <input type="text" class="form-input" value={user.email} disabled />
-    <button class="btn-primary" id="btn-save">Guardar cambios</button>
-  </div>
-
-  <div class="card">
-    <div class="card-title">Cambiar contraseña</div>
-    <label class="form-label">Nueva contraseña</label>
-    <input type="password" class="form-input" id="f-pass" placeholder="Mínimo 6 caracteres" />
-    <label class="form-label">Confirmar contraseña</label>
-    <input type="password" class="form-input" id="f-pass2" placeholder="Repite la contraseña" />
-    <button class="btn-primary" id="btn-pass">Cambiar contraseña</button>
   </div>
 </main>
 
+<!-- Toast -->
 <div class="toast" id="toast">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
-  <span id="toast-msg">Guardado</span>
+  <svg id="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+    <polyline points="20 6 9 17 4 12"/>
+  </svg>
+  <span id="toast-msg"></span>
 </div>
 
-<script>
+<script define:vars={{ userId: user.id, accessToken, refreshToken }}>
 // @ts-nocheck
-(async () => {
-  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-  const supabase = createClient(
-    'https://qjxhmgbumghawwdjtvmd.supabase.co',
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
-  );
-  const getCookie = n => document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith(n+'='))?.split('=')[1];
-  const token = getCookie('sb-access-token');
-  let userId = null;
-  if (token) { const { data } = await supabase.auth.getUser(token); userId = data?.user?.id; }
 
-  function showToast(msg, isError = false) {
-    const t = document.getElementById('toast');
-    document.getElementById('toast-msg').textContent = msg;
-    t.style.background = isError ? '#7A2A2A' : '';
-    t.classList.add('show');
-    setTimeout(() => t.classList.remove('show'), 3000);
+const SUPABASE_URL  = 'https://qjxhmgbumghawwdjtvmd.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI';
+
+// ── Toast ──────────────────────────────────────────────
+function showToast(msg, type = 'success') {
+  const t   = document.getElementById('toast');
+  const m   = document.getElementById('toast-msg');
+  const ico = document.getElementById('toast-icon');
+  m.textContent = msg;
+  t.className = `toast ${type} show`;
+  ico.innerHTML = type === 'success'
+    ? '<polyline points="20 6 9 17 4 12"/>'
+    : '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// ── Spinner en botón ───────────────────────────────────
+function setLoading(btn, loading) {
+  if (loading) {
+    btn.disabled = true;
+    btn._orig = btn.innerHTML;
+    btn.innerHTML = '<div class="spinner"></div> Guardando…';
+  } else {
+    btn.disabled = false;
+    btn.innerHTML = btn._orig;
   }
+}
 
-  document.getElementById('logout-btn')?.addEventListener('click', () => {
-    document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
-    document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
-    window.location.href = '/auth/login';
-  });
+// ── Logout ─────────────────────────────────────────────
+function doLogout() {
+  document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
+  document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+  window.location.href = '/auth/login';
+}
+document.getElementById('logout-nav')?.addEventListener('click', doLogout);
+document.getElementById('logout-main')?.addEventListener('click', doLogout);
 
-  document.getElementById('btn-save')?.addEventListener('click', async () => {
-    if (!userId) return;
-    const full_name = document.getElementById('f-name').value.trim();
-    const { error } = await supabase.from('profiles').update({ full_name }).eq('id', userId);
-    if (error) { showToast('Error: ' + error.message, true); return; }
-    showToast('Datos actualizados ✓');
+// ── Toggle password visibility ─────────────────────────
+document.querySelectorAll('.toggle-pw').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const inp = document.getElementById(btn.dataset.target);
+    inp.type = inp.type === 'password' ? 'text' : 'password';
   });
+});
 
-  document.getElementById('btn-pass')?.addEventListener('click', async () => {
-    const pass = document.getElementById('f-pass').value;
-    const pass2 = document.getElementById('f-pass2').value;
-    if (!pass || pass.length < 6) { showToast('Mínimo 6 caracteres', true); return; }
-    if (pass !== pass2) { showToast('Las contraseñas no coinciden', true); return; }
-    const { error } = await supabase.auth.updateUser({ password: pass });
-    if (error) { showToast('Error: ' + error.message, true); return; }
-    showToast('Contraseña actualizada ✓');
-    document.getElementById('f-pass').value = '';
-    document.getElementById('f-pass2').value = '';
-  });
+// ── Avatar — persistir en localStorage ────────────────
+const AVATAR_KEY = `milagro_avatar_${userId}`;
+
+// Al cargar: restaurar foto guardada
+(function restoreAvatar() {
+  const saved = localStorage.getItem(AVATAR_KEY);
+  if (saved) {
+    const img = document.getElementById('avatar-img');
+    const ini = document.getElementById('avatar-initials');
+    img.src = saved;
+    img.style.display = 'block';
+    ini.style.display = 'none';
+  }
 })();
+
+document.getElementById('avatar-file')?.addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  // Validar tamaño (max 2MB para no saturar localStorage)
+  if (file.size > 2 * 1024 * 1024) {
+    showToast('La imagen debe pesar menos de 2MB', 'error');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const dataUrl = ev.target.result;
+    const img = document.getElementById('avatar-img');
+    const ini = document.getElementById('avatar-initials');
+    img.src = dataUrl;
+    img.style.display = 'block';
+    ini.style.display = 'none';
+    // Guardar en localStorage para que persista entre páginas
+    try {
+      localStorage.setItem(AVATAR_KEY, dataUrl);
+      showToast('¡Foto de perfil actualizada!', 'success');
+    } catch {
+      showToast('Foto visible, pero no se pudo guardar (imagen muy grande)', 'error');
+    }
+  };
+  reader.readAsDataURL(file);
+});
+
+// ── Guardar datos personales ───────────────────────────
+document.getElementById('form-profile')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn  = document.getElementById('btn-save-profile');
+  const name = document.getElementById('full_name').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  const address = document.getElementById('address').value.trim();
+
+  if (!name) { showToast('El nombre es obligatorio', 'error'); return; }
+
+  setLoading(btn, true);
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': SUPABASE_ANON,
+        'Authorization': `Bearer ${accessToken}`,
+        'Prefer': 'return=minimal',
+      },
+      body: JSON.stringify({ full_name: name, phone, address }),
+    });
+    if (!res.ok) throw new Error('Error al guardar');
+    // Actualizar sidebar y saludo del nav
+    document.getElementById('sidebar-name').textContent = name;
+    const firstName = name.split(' ')[0];
+    const greet = document.getElementById('nav-greeting-text');
+    if (greet) greet.innerHTML = `Hola, <strong style="color:var(--dorado-claro)">${firstName}</strong>`;
+    showToast('¡Datos actualizados correctamente!', 'success');
+  } catch {
+    showToast('No se pudieron guardar los cambios', 'error');
+  } finally {
+    setLoading(btn, false);
+  }
+});
+
+// ── Cambiar contraseña ─────────────────────────────────
+document.getElementById('form-password')?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn  = document.getElementById('btn-save-pw');
+  const pw1  = document.getElementById('pw-new').value;
+  const pw2  = document.getElementById('pw-confirm').value;
+
+  if (pw1.length < 6) { showToast('La contraseña debe tener al menos 6 caracteres', 'error'); return; }
+  if (pw1 !== pw2)    { showToast('Las contraseñas no coinciden', 'error'); return; }
+
+  setLoading(btn, true);
+  try {
+    // Necesita el access token vigente en el cliente de supabase-js
+    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm');
+    const client = createClient(SUPABASE_URL, SUPABASE_ANON);
+    // Restaurar sesión desde cookies
+    await client.auth.setSession({ access_token: accessToken, refresh_token: refreshToken ?? '' });
+    const { error } = await client.auth.updateUser({ password: pw1 });
+    if (error) throw error;
+    document.getElementById('pw-new').value = '';
+    document.getElementById('pw-confirm').value = '';
+    showToast('¡Contraseña actualizada!', 'success');
+  } catch (err) {
+    showToast(err?.message ?? 'Error al cambiar la contraseña', 'error');
+  } finally {
+    setLoading(btn, false);
+  }
+});
 </script>
 </body>
 </html>

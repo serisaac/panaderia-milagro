@@ -292,8 +292,8 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
       <div class="delivery-select-wrap">
         <div class="delivery-label">Tipo de entrega</div>
         <select class="delivery-select" id="delivery-type">
-          <option value="recoleccion">Recolección en tienda</option>
-          <option value="domicilio">Entrega a domicilio</option>
+          <option value="recoger">Recolección en tienda</option>
+          <option value="delivery">Entrega a domicilio</option>
         </select>
       </div>
       <input type="text" class="address-input" id="delivery-address" placeholder="Calle, número, colonia..." />
@@ -357,19 +357,20 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
 
   function renderCartItems() {
     const container = document.getElementById('cart-items');
-    const emptyEl = document.getElementById('cart-empty');
     document.getElementById('cart-total').textContent = `$${cartTotal().toFixed(2)}`;
     document.getElementById('checkout-btn').disabled = cart.length === 0;
     updateBadge();
 
     if (cart.length === 0) {
-      container.innerHTML = '';
-      container.appendChild(emptyEl);
-      emptyEl.style.display = 'block';
+      container.innerHTML = `
+        <div class="cart-empty">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>
+          <p>Tu carrito está vacío</p>
+        </div>`;
       return;
     }
-    emptyEl.style.display = 'none';
-    const items = cart.map((item, i) => `
+
+    container.innerHTML = cart.map((item, i) => `
       <div class="cart-item">
         <div class="cart-item-img">
           ${item.image ? `<img src="${item.image}" alt="${item.name}" />` : `<div style="width:100%;height:100%;background:var(--crema-o);display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#EDD9B0" stroke-width="1.5"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg></div>`}
@@ -378,18 +379,17 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
           <div class="cart-item-name">${item.name}</div>
           <div class="cart-item-price">$${item.price.toFixed(2)} c/u</div>
           <div class="cart-item-controls">
-            <button class="qty-btn" onclick="cartQty(${i}, -1)">−</button>
+            <button class="qty-btn" onclick="window.cartQty(${i}, -1)">−</button>
             <span class="qty-val">${item.quantity}</span>
-            <button class="qty-btn" onclick="cartQty(${i}, 1)">+</button>
+            <button class="qty-btn" onclick="window.cartQty(${i}, 1)">+</button>
           </div>
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:0.25rem">
-          <button class="remove-btn" onclick="cartRemove(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+          <button class="remove-btn" onclick="window.cartRemove(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           <span class="cart-item-sub">$${(item.price * item.quantity).toFixed(2)}</span>
         </div>
       </div>
     `).join('');
-    container.innerHTML = items;
   }
 
   window.cartQty = (i, d) => { cart[i].quantity = Math.max(1, cart[i].quantity + d); renderCartItems(); };
@@ -428,8 +428,8 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
   // Delivery type toggle
   document.getElementById('delivery-type')?.addEventListener('change', function() {
     const addr = document.getElementById('delivery-address');
-    addr.style.display = this.value === 'domicilio' ? 'block' : 'none';
-    if (this.value === 'domicilio') addr.focus();
+    addr.style.display = this.value === 'delivery' ? 'block' : 'none';
+    if (this.value === 'delivery') addr.focus();
   });
 
   // CHECKOUT
@@ -438,7 +438,7 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
     if (cart.length === 0) return;
     const delivery_type = document.getElementById('delivery-type').value;
     const delivery_address = document.getElementById('delivery-address').value.trim() || null;
-    if (delivery_type === 'domicilio' && !delivery_address) {
+    if (delivery_type === 'delivery' && !delivery_address) {
       showToast('Ingresa la dirección de entrega', true); return;
     }
     const notes = document.getElementById('order-notes').value.trim() || null;

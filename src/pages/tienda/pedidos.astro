@@ -50,7 +50,7 @@ const statusBg: Record<string,string> = { pendiente:'rgba(232,201,122,0.2)', pre
     .page-title{font-family:'Cormorant Garamond',serif;font-size:2.25rem;font-weight:500;color:var(--cafe)}
     .order-card{background:white;border:1px solid var(--crema-b);border-radius:16px;margin-bottom:1.25rem;overflow:hidden;transition:box-shadow var(--t)}
     .order-card:hover{box-shadow:0 8px 32px rgba(44,24,16,0.08)}
-    .order-card-header{padding:1.1rem 1.5rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;border-bottom:1px solid var(--crema-b);cursor:pointer}
+    .order-card-header{padding:1.1rem 1.5rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;border-bottom:1px solid var(--crema-b);cursor:pointer;user-select:none}
     .order-id{font-family:'Cormorant Garamond',serif;font-size:1.1rem;font-weight:600;color:var(--cafe)}
     .order-meta{font-size:0.78rem;color:var(--texto-s);margin-top:0.15rem}
     .status-pill{display:inline-flex;align-items:center;gap:0.3rem;padding:0.25rem 0.75rem;border-radius:20px;font-size:0.7rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase}
@@ -112,7 +112,7 @@ const statusBg: Record<string,string> = { pendiente:'rgba(232,201,122,0.2)', pre
 
   {(orders ?? []).map((order: any) => (
     <div class="order-card">
-      <div class="order-card-header" onclick="toggleOrder(this)">
+      <div class="order-card-header" onclick="window.toggleOrder(this)">
         <div>
           <div class="order-id">Pedido #{order.id.slice(-6).toUpperCase()}</div>
           <div class="order-meta">{new Date(order.created_at).toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })}</div>
@@ -137,7 +137,7 @@ const statusBg: Record<string,string> = { pendiente:'rgba(232,201,122,0.2)', pre
         <div class="order-detail-grid">
           <div class="detail-item">
             <label>Tipo de entrega</label>
-            <span>{order.delivery_type === 'domicilio' ? '🚚 Domicilio' : '🏪 Recolección'}</span>
+            <span>{order.delivery_type === 'delivery' ? '🚚 Domicilio' : '🏪 Recolección'}</span>
           </div>
           {order.delivery_address && (
             <div class="detail-item">
@@ -163,12 +163,12 @@ const statusBg: Record<string,string> = { pendiente:'rgba(232,201,122,0.2)', pre
 
 <script>
 // @ts-nocheck
-function toggleOrder(header) {
+window.toggleOrder = function(header) {
   const body = header.nextElementSibling;
   const chevron = header.querySelector('.chevron');
   body.classList.toggle('open');
   chevron.classList.toggle('open');
-}
+};
 document.getElementById('logout-btn')?.addEventListener('click', () => {
   document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
   document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';

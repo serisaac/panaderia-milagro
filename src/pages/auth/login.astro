@@ -1,7 +1,22 @@
 ---
-const accessToken = Astro.cookies.get('sb-access-token')
+const accessToken = Astro.cookies.get('sb-access-token')?.value
 if (accessToken) {
-  return Astro.redirect('/dashboard')
+  // Verificar rol antes de redirigir
+  const { createClient } = await import('@supabase/supabase-js')
+  const sb = createClient(
+    'https://qjxhmgbumghawwdjtvmd.supabase.co',
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+  )
+  const { data: userData } = await sb.auth.getUser(accessToken)
+  if (userData?.user) {
+    const { data: prof } = await sb.from('profiles').select('role').eq('id', userData.user.id).single()
+    const role = prof?.role ?? 'cliente'
+    if (role === 'admin' || role === 'empleado') {
+      return Astro.redirect('/dashboard')
+    } else {
+      return Astro.redirect('/tienda')
+    }
+  }
 }
 const registered = Astro.url.searchParams.get('registered')
 ---
