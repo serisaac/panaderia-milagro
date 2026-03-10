@@ -16,7 +16,13 @@ if (accessToken) {
 }
 if (!user) return Astro.redirect('/auth/login');
 
-const { data: profile } = await supabase
+// Leer perfil usando el token del usuario para respetar RLS
+const supabaseUser = createClient(
+  'https://qjxhmgbumghawwdjtvmd.supabase.co',
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI',
+  { global: { headers: { Authorization: `Bearer ${accessToken}` } } }
+);
+const { data: profile } = await supabaseUser
   .from('profiles')
   .select('full_name, phone, address, role')
   .eq('id', user.id)
@@ -83,7 +89,8 @@ const avatarInitials = (profile?.full_name ?? user.email ?? '?')
     .nav { background: var(--cafe); position: sticky; top: 0; z-index: 100; border-bottom: 1px solid rgba(255,255,255,0.05); }
     .nav-inner { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
     .nav-brand { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; flex-shrink: 0; }
-    .nav-logo { width: 34px; height: 34px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 1rem; }
+    .nav-logo { width: 36px; height: 36px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); border-radius: 10px; display: flex; align-items: center; justify-content: center; }
+    .nav-logo svg { width: 18px; height: 18px; color: var(--cafe); }
     .nav-brand-name { font-family: 'Cormorant Garamond', serif; font-size: 1.15rem; font-weight: 600; color: var(--crema); }
     .nav-links { display: flex; align-items: center; gap: 0.15rem; flex: 1; justify-content: center; }
     .nav-link { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 8px; color: rgba(253,246,236,0.6); text-decoration: none; font-size: 0.82rem; font-weight: 500; transition: all var(--t); white-space: nowrap; }
@@ -330,13 +337,32 @@ const avatarInitials = (profile?.full_name ?? user.email ?? '?')
             <div class="form-grid">
               <div class="form-group full">
                 <label class="form-label" for="full_name">Nombre completo</label>
-                <input class="form-input" type="text" id="full_name" name="full_name"
-                  value={profile?.full_name ?? ''} placeholder="Tu nombre completo"/>
+                <div style="position:relative">
+                  <input class="form-input" type="text" id="full_name" name="full_name"
+                    value={profile?.full_name ?? ''} placeholder="Tu nombre completo"
+                    readonly
+                    style="padding-right:2.75rem; background:var(--crema-o); cursor:default"/>
+                  <button type="button" id="btn-edit-name" title="Editar nombre"
+                    style="position:absolute;right:0.6rem;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--texto-s);display:flex;padding:0.3rem;border-radius:6px"
+                    onclick="enableNameEdit()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:15px;height:15px">
+                      <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
+                      <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                    </svg>
+                  </button>
+                </div>
               </div>
               <div class="form-group">
                 <label class="form-label" for="phone">Teléfono</label>
-                <input class="form-input" type="tel" id="phone" name="phone"
-                  value={profile?.phone ?? ''} placeholder="10 dígitos"/>
+                <div style="position:relative">
+                  <input class="form-input" type="tel" id="phone" name="phone"
+                    value={profile?.phone ?? ''} placeholder="10 dígitos"
+                    readonly
+                    style="padding-right:2.75rem; background:var(--crema-o); cursor:default"/>
+                  <button type="button" id="btn-edit-phone" title="Editar"
+                    style="position:absolute;right:0.6rem;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--texto-s);display:flex;padding:0.3rem;border-radius:6px"
+                    onclick="enableFieldEdit('phone')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:15px;height:15px"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+                </div>
               </div>
               <div class="form-group">
                 <label class="form-label" for="email_display">Correo electrónico</label>
@@ -347,12 +373,19 @@ const avatarInitials = (profile?.full_name ?? user.email ?? '?')
               </div>
               <div class="form-group full">
                 <label class="form-label" for="address">Dirección de entrega predeterminada</label>
-                <textarea class="form-input" id="address" name="address"
-                  placeholder="Calle, número, colonia, ciudad...">{profile?.address ?? ''}</textarea>
+                <div style="position:relative">
+                  <textarea class="form-input" id="address" name="address"
+                    placeholder="Calle, número, colonia, ciudad..."
+                    readonly
+                    style="padding-right:2.75rem; background:var(--crema-o); cursor:default; resize:none">{profile?.address ?? ''}</textarea>
+                  <button type="button" id="btn-edit-address" title="Editar"
+                    style="position:absolute;right:0.6rem;top:0.6rem;background:none;border:none;cursor:pointer;color:var(--texto-s);display:flex;padding:0.3rem;border-radius:6px"
+                    onclick="enableFieldEdit('address')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:15px;height:15px"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+                </div>
               </div>
             </div>
             <div class="form-actions">
-              <button class="btn-save" type="submit" id="btn-save-profile">
+              <button class="btn-save" type="submit" id="btn-save-profile" disabled style="opacity:0.55;cursor:not-allowed">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                   <polyline points="20 6 9 17 4 12"/>
                 </svg>
@@ -519,40 +552,90 @@ document.getElementById('avatar-file')?.addEventListener('change', e => {
 });
 
 // ── Guardar datos personales ───────────────────────────
-document.getElementById('form-profile')?.addEventListener('submit', async e => {
-  e.preventDefault();
+(function() {
+  const form = document.getElementById('form-profile');
   const btn  = document.getElementById('btn-save-profile');
-  const name = document.getElementById('full_name').value.trim();
-  const phone = document.getElementById('phone').value.trim();
-  const address = document.getElementById('address').value.trim();
+  if (!form || !btn) return;
 
-  if (!name) { showToast('El nombre es obligatorio', 'error'); return; }
+  // Habilitar edición de cualquier campo
+  window.enableFieldEdit = function(fieldId) {
+    const input   = document.getElementById(fieldId);
+    const editBtn = document.getElementById('btn-edit-' + fieldId);
+    if (!input) return;
 
-  setLoading(btn, true);
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': SUPABASE_ANON,
-        'Authorization': `Bearer ${accessToken}`,
-        'Prefer': 'return=minimal',
-      },
-      body: JSON.stringify({ full_name: name, phone, address }),
+    const isTextarea = input.tagName === 'TEXTAREA';
+    input.readOnly = false;
+    input.style.background = '';
+    input.style.cursor = '';
+    if (!isTextarea) input.style.paddingRight = '';
+    if (editBtn) editBtn.style.display = 'none';
+    input.focus();
+    // Mover cursor al final
+    const val = input.value; input.value = ''; input.value = val;
+
+    // Activar botón guardar
+    btn.disabled = false;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="width:15px;height:15px;display:inline-block;vertical-align:-2px;margin-right:5px"><polyline points="20 6 9 17 4 12"/></svg>Actualizar';
+    btn.style.opacity = '';
+    btn.style.cursor = '';
+  };
+
+  // Alias para compatibilidad
+  window.enableNameEdit = () => window.enableFieldEdit('full_name');
+
+  // Marcar botón como "guardado" y bloquear todos los campos
+  function setSaved() {
+    btn.disabled = true;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" style="width:15px;height:15px;display:inline-block;vertical-align:-2px;margin-right:5px"><polyline points="20 6 9 17 4 12"/></svg>Guardado';
+    btn.style.opacity = '0.65';
+    // Volver todos los campos a readonly
+    ['full_name','phone','address'].forEach(id => {
+      const input   = document.getElementById(id);
+      const editBtn = document.getElementById('btn-edit-' + id);
+      if (!input) return;
+      input.readOnly = true;
+      input.style.background = 'var(--crema-o)';
+      input.style.cursor = 'default';
+      if (editBtn) editBtn.style.display = 'flex';
     });
-    if (!res.ok) throw new Error('Error al guardar');
-    // Actualizar sidebar y saludo del nav
-    document.getElementById('sidebar-name').textContent = name;
-    const firstName = name.split(' ')[0];
-    const greet = document.getElementById('nav-greeting-text');
-    if (greet) greet.innerHTML = `Hola, <strong style="color:var(--dorado-claro)">${firstName}</strong>`;
-    showToast('¡Datos actualizados correctamente!', 'success');
-  } catch {
-    showToast('No se pudieron guardar los cambios', 'error');
-  } finally {
-    setLoading(btn, false);
   }
-});
+
+  // (los campos se activan solo via btn-edit-*, no por input directo)
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const name    = document.getElementById('full_name').value.trim();
+    const phone   = document.getElementById('phone').value.trim();
+    const address = document.getElementById('address').value.trim();
+
+    if (!name) { showToast('El nombre es obligatorio', 'error'); return; }
+
+    setLoading(btn, true);
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_ANON,
+          'Authorization': `Bearer ${accessToken}`,
+          'Prefer': 'return=minimal',
+        },
+        body: JSON.stringify({ full_name: name, phone, address }),
+      });
+      if (!res.ok) throw new Error('Error al guardar');
+      // Actualizar sidebar y saludo del nav
+      document.getElementById('sidebar-name').textContent = name;
+      const firstName = name.split(' ')[0];
+      const greet = document.getElementById('nav-greeting-text');
+      if (greet) greet.innerHTML = 'Hola, <strong style="color:var(--dorado-claro)">' + firstName + '</strong>';
+      showToast('¡Datos actualizados correctamente!', 'success');
+      setSaved(); // ← deshabilitar tras éxito
+    } catch {
+      showToast('No se pudieron guardar los cambios', 'error');
+      setLoading(btn, false);
+    }
+  });
+})();
 
 // ── Cambiar contraseña ─────────────────────────────────
 document.getElementById('form-password')?.addEventListener('submit', async e => {

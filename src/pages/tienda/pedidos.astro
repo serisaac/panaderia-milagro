@@ -1,179 +1,356 @@
 ---
 import { createClient } from '@supabase/supabase-js';
-const supabase = createClient(
-  'https://qjxhmgbumghawwdjtvmd.supabase.co',
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
-);
-const accessToken = Astro.cookies.get('sb-access-token')?.value;
-let user = null;
-if (accessToken) { const { data } = await supabase.auth.getUser(accessToken); user = data?.user ?? null; }
-if (!user) return Astro.redirect('/auth/login');
-const { data: profile } = await supabase.from('profiles').select('full_name, role').eq('id', user.id).single();
-if (profile?.role === 'admin' || profile?.role === 'empleado') return Astro.redirect('/dashboard');
-const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0];
 
+const SUPABASE_URL  = 'https://qjxhmgbumghawwdjtvmd.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI';
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON);
+
+const accessToken  = Astro.cookies.get('sb-access-token')?.value;
+const refreshToken = Astro.cookies.get('sb-refresh-token')?.value;
+let user = null;
+
+if (accessToken) {
+  const { data } = await supabase.auth.getUser(accessToken);
+  user = data?.user ?? null;
+}
+if (!user) return Astro.redirect('/auth/login');
+
+// Verificar que sea cliente
+const { data: profile } = await supabase
+  .from('profiles')
+  .select('full_name, role')
+  .eq('id', user.id)
+  .single();
+
+if (profile?.role === 'admin' || profile?.role === 'empleado')
+  return Astro.redirect('/dashboard');
+
+// Traer pedidos con items y productos
 const { data: orders } = await supabase
   .from('orders')
-  .select('*, order_items(quantity, unit_price, products(name))')
+  .select(`
+    id, status, delivery_type, delivery_address, total, notes, created_at,
+    order_items (
+      id, quantity, unit_price,
+      products ( name, image_url )
+    )
+  `)
   .eq('customer_id', user.id)
   .order('created_at', { ascending: false });
 
-const statusLabel: Record<string,string> = { pendiente:'Pendiente', preparando:'Preparando', listo:'Listo para recoger', entregado:'Entregado', cancelado:'Cancelado' };
-const statusColor: Record<string,string> = { pendiente:'#8B6914', preparando:'#1A5A9A', listo:'#3A7A39', entregado:'#3A7A39', cancelado:'#9A3A3A' };
-const statusBg: Record<string,string> = { pendiente:'rgba(232,201,122,0.2)', preparando:'rgba(58,122,170,0.1)', listo:'rgba(91,140,90,0.12)', entregado:'rgba(91,140,90,0.12)', cancelado:'rgba(176,80,80,0.1)' };
+const firstName = (profile?.full_name ?? user.email ?? '').split(' ')[0];
+
+function fmtCurrency(n: number) {
+  return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n);
+}
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  pendiente:   'Pendiente',
+  preparando:  'En preparación',
+  listo:       'Listo para recoger',
+  entregado:   'Entregado',
+  cancelado:   'Cancelado',
+};
+const STATUS_COLOR: Record<string, string> = {
+  pendiente:   '#D97706',
+  preparando:  '#2563EB',
+  listo:       '#7C3AED',
+  entregado:   '#15803D',
+  cancelado:   '#B91C1C',
+};
+const STATUS_BG: Record<string, string> = {
+  pendiente:   '#FEF3C7',
+  preparando:  '#EFF6FF',
+  listo:       '#F5F3FF',
+  entregado:   '#F0FDF4',
+  cancelado:   '#FEF2F2',
+};
 ---
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Mis Pedidos — Panadería Milagro</title>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet"/>
   <style>
-    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-    :root{--cafe:#2C1810;--cafe-medio:#5C3317;--dorado:#C9973A;--dorado-claro:#E8C97A;--crema:#FDF6EC;--crema-o:#F5E8D0;--crema-b:#EDD9B0;--texto:#1A0F08;--texto-m:#5C3D1E;--texto-s:#9B7B4A;--t:0.22s cubic-bezier(0.4,0,0.2,1)}
-    html,body{min-height:100vh;font-family:'Jost',sans-serif;background:var(--crema);color:var(--texto);-webkit-font-smoothing:antialiased}
-    .nav{background:var(--cafe);position:sticky;top:0;z-index:100}
-    .nav-inner{max-width:1200px;margin:0 auto;padding:0 1.5rem;height:64px;display:flex;align-items:center;justify-content:space-between}
-    .nav-brand{display:flex;align-items:center;gap:0.75rem;text-decoration:none}
-    .nav-logo{width:36px;height:36px;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));border-radius:10px;display:flex;align-items:center;justify-content:center}
-    .nav-logo svg{width:18px;height:18px;color:var(--cafe)}
-    .nav-title{font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--crema)}
-    .nav-links{display:flex;align-items:center;gap:0.25rem}
-    .nav-link{display:flex;align-items:center;gap:0.4rem;padding:0.5rem 0.85rem;border-radius:8px;color:rgba(253,246,236,0.65);text-decoration:none;font-size:0.85rem;transition:all var(--t)}
-    .nav-link:hover,.nav-link.active{background:rgba(201,151,58,0.15);color:var(--dorado-claro)}
-    .nav-link svg{width:15px;height:15px}
-    .logout-btn{padding:0.4rem 0.85rem;border:1px solid rgba(201,151,58,0.2);border-radius:8px;background:transparent;color:rgba(253,246,236,0.5);font-family:'Jost',sans-serif;font-size:0.78rem;cursor:pointer;transition:all var(--t)}
-    .logout-btn:hover{background:rgba(180,60,40,0.15);color:#E88;border-color:rgba(180,60,40,0.3)}
-    .main{max-width:900px;margin:0 auto;padding:2.5rem 1.5rem}
-    .page-header{margin-bottom:2rem}
-    .page-eyebrow{font-size:0.72rem;letter-spacing:0.2em;text-transform:uppercase;color:var(--dorado);margin-bottom:0.3rem}
-    .page-title{font-family:'Cormorant Garamond',serif;font-size:2.25rem;font-weight:500;color:var(--cafe)}
-    .order-card{background:white;border:1px solid var(--crema-b);border-radius:16px;margin-bottom:1.25rem;overflow:hidden;transition:box-shadow var(--t)}
-    .order-card:hover{box-shadow:0 8px 32px rgba(44,24,16,0.08)}
-    .order-card-header{padding:1.1rem 1.5rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;border-bottom:1px solid var(--crema-b);cursor:pointer;user-select:none}
-    .order-id{font-family:'Cormorant Garamond',serif;font-size:1.1rem;font-weight:600;color:var(--cafe)}
-    .order-meta{font-size:0.78rem;color:var(--texto-s);margin-top:0.15rem}
-    .status-pill{display:inline-flex;align-items:center;gap:0.3rem;padding:0.25rem 0.75rem;border-radius:20px;font-size:0.7rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase}
-    .status-pill::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;opacity:0.8}
-    .order-total{font-family:'Cormorant Garamond',serif;font-size:1.35rem;font-weight:600;color:var(--cafe)}
-    .order-body{padding:1.1rem 1.5rem;display:none}
-    .order-body.open{display:block}
-    .items-list{list-style:none;margin-bottom:0.75rem}
-    .items-list li{display:flex;justify-content:space-between;font-size:0.85rem;color:var(--texto-m);padding:0.3rem 0;border-bottom:1px solid var(--crema-b)}
-    .items-list li:last-child{border-bottom:none}
-    .order-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.75rem;margin-top:0.75rem;padding-top:0.75rem;border-top:1px solid var(--crema-b)}
-    .detail-item label{font-size:0.68rem;letter-spacing:0.1em;text-transform:uppercase;color:var(--texto-s);display:block;margin-bottom:0.2rem}
-    .detail-item span{font-size:0.875rem;color:var(--cafe);font-weight:500}
-    .empty-state{text-align:center;padding:5rem 2rem}
-    .empty-icon{width:72px;height:72px;background:var(--crema-o);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 1.5rem}
-    .empty-icon svg{width:32px;height:32px;color:var(--crema-b)}
-    .empty-state h3{font-family:'Cormorant Garamond',serif;font-size:1.5rem;color:var(--cafe);margin-bottom:0.5rem}
-    .empty-state p{font-size:0.875rem;color:var(--texto-s);margin-bottom:1.5rem}
-    .btn-primary{display:inline-flex;align-items:center;gap:0.5rem;padding:0.75rem 1.5rem;background:var(--cafe);color:var(--dorado-claro);border:none;border-radius:12px;font-family:'Jost',sans-serif;font-size:0.875rem;font-weight:500;cursor:pointer;text-decoration:none;transition:all var(--t)}
-    .btn-primary:hover{background:var(--cafe-medio)}
-    .chevron{transition:transform var(--t)}
-    .chevron.open{transform:rotate(180deg)}
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --cafe:         #2C1810;
+      --cafe-mid:     #5C3317;
+      --dorado:       #C9973A;
+      --dorado-claro: #E8C97A;
+      --dorado-pale:  #FDF0D5;
+      --crema:        #FDF6EC;
+      --crema-o:      #F5E8D0;
+      --crema-b:      #EDD9B0;
+      --texto:        #1A0F08;
+      --texto-m:      #5C3D1E;
+      --texto-s:      #9B7B4A;
+      --border:       #E8D5BC;
+      --white:        #FFFDF8;
+      --t:            0.22s cubic-bezier(0.4,0,0.2,1);
+    }
+
+    html, body { min-height: 100vh; font-family: 'Jost', sans-serif; background: var(--crema); color: var(--texto); -webkit-font-smoothing: antialiased; }
+
+    /* ── NAV ── */
+    .nav { background: var(--cafe); position: sticky; top: 0; z-index: 100; border-bottom: 1px solid rgba(255,255,255,0.05); }
+    .nav-inner { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+    .nav-brand { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; flex-shrink: 0; }
+    .nav-logo { width: 36px; height: 36px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+    .nav-brand-name { font-family: 'Cormorant Garamond', serif; font-size: 1.15rem; font-weight: 600; color: var(--crema); }
+    .nav-links { display: flex; align-items: center; gap: 0.15rem; flex: 1; justify-content: center; }
+    .nav-link { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 8px; color: rgba(253,246,236,0.6); text-decoration: none; font-size: 0.82rem; font-weight: 500; transition: all var(--t); white-space: nowrap; }
+    .nav-link svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .nav-link:hover { background: rgba(201,151,58,0.12); color: var(--dorado-claro); }
+    .nav-link.active { background: rgba(201,151,58,0.18); color: var(--dorado-claro); font-weight: 600; }
+    .nav-right { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
+    .nav-greeting { font-size: 0.8rem; color: rgba(253,246,236,0.55); white-space: nowrap; }
+    .nav-greeting strong { color: var(--dorado-claro); font-weight: 600; }
+    .logout-btn-nav { padding: 0.38rem 0.8rem; border: 1px solid rgba(201,151,58,0.2); border-radius: 7px; background: transparent; color: rgba(253,246,236,0.5); font-family: 'Jost', sans-serif; font-size: 0.78rem; cursor: pointer; transition: all var(--t); }
+    .logout-btn-nav:hover { background: rgba(180,60,40,0.15); color: #f87171; border-color: rgba(180,60,40,0.35); }
+
+    /* ── MAIN ── */
+    .main { max-width: 860px; margin: 0 auto; padding: 2.75rem 1.5rem 5rem; }
+    .page-eyebrow { font-size: 0.68rem; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dorado); margin-bottom: 0.35rem; }
+    .page-title { font-family: 'Cormorant Garamond', serif; font-size: 2.4rem; font-weight: 600; color: var(--cafe); letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 0.5rem; }
+    .page-sub { font-size: 0.875rem; color: var(--texto-s); margin-bottom: 2.25rem; }
+
+    /* Filtros */
+    .filters { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.75rem; }
+    .filter-btn { padding: 0.38rem 1rem; border-radius: 99px; border: 1.5px solid var(--border); background: var(--white); font-family: 'Jost', sans-serif; font-size: 0.78rem; font-weight: 500; color: var(--texto-m); cursor: pointer; transition: all var(--t); }
+    .filter-btn:hover { border-color: var(--dorado); color: var(--dorado); }
+    .filter-btn.active { background: var(--dorado); border-color: var(--dorado); color: var(--cafe); font-weight: 600; }
+
+    /* Lista de pedidos */
+    .orders-list { display: flex; flex-direction: column; gap: 1.25rem; }
+
+    /* Card pedido */
+    .order-card { background: var(--white); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; transition: box-shadow var(--t); }
+    .order-card:hover { box-shadow: 0 4px 20px rgba(44,24,16,0.08); }
+
+    .order-header { padding: 1.1rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--crema-o); }
+    .order-id-wrap { display: flex; flex-direction: column; gap: 0.2rem; }
+    .order-id { font-size: 0.75rem; font-weight: 600; color: var(--texto-s); letter-spacing: 0.04em; }
+    .order-date { font-size: 0.8rem; color: var(--texto-s); }
+    .order-header-right { display: flex; align-items: center; gap: 0.75rem; }
+    .order-badge { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.85rem; border-radius: 99px; font-size: 0.72rem; font-weight: 600; }
+    .order-badge .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+    .delivery-tag { font-size: 0.7rem; font-weight: 600; color: var(--texto-s); background: var(--crema-o); padding: 0.25rem 0.65rem; border-radius: 99px; border: 1px solid var(--border); letter-spacing: 0.04em; text-transform: uppercase; }
+
+    /* Items */
+    .order-items { padding: 1rem 1.5rem; display: flex; flex-direction: column; gap: 0.65rem; }
+    .order-item { display: flex; align-items: center; gap: 0.85rem; }
+    .item-thumb { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--crema-o); }
+    .item-thumb-placeholder { width: 44px; height: 44px; border-radius: 10px; flex-shrink: 0; background: var(--crema-o); display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
+    .item-info { flex: 1; min-width: 0; }
+    .item-name { font-size: 0.845rem; font-weight: 600; color: var(--cafe); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item-qty { font-size: 0.75rem; color: var(--texto-s); margin-top: 0.1rem; }
+    .item-price { font-family: 'Jost', sans-serif; font-size: 0.875rem; font-weight: 600; color: var(--texto-m); white-space: nowrap; }
+
+    /* More items */
+    .more-items { font-size: 0.75rem; color: var(--texto-s); font-style: italic; padding: 0 1.5rem 0.5rem; }
+
+    /* Footer card */
+    .order-footer { padding: 0.9rem 1.5rem; border-top: 1px solid var(--crema-o); display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--crema); }
+    .order-notes { font-size: 0.78rem; color: var(--texto-s); font-style: italic; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .order-total-wrap { display: flex; align-items: baseline; gap: 0.4rem; }
+    .order-total-label { font-size: 0.72rem; color: var(--texto-s); }
+    .order-total { font-family: 'Cormorant Garamond', serif; font-size: 1.35rem; font-weight: 700; color: var(--cafe); }
+
+    /* Delivery address */
+    .order-address { display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.65rem 1.5rem; background: var(--dorado-pale); border-top: 1px solid var(--crema-b); }
+    .order-address svg { width: 14px; height: 14px; color: var(--dorado); flex-shrink: 0; margin-top: 2px; }
+    .order-address-text { font-size: 0.78rem; color: var(--texto-m); line-height: 1.4; }
+
+    /* Empty state */
+    .empty { background: var(--white); border: 1px solid var(--border); border-radius: 24px; padding: 4rem 2rem; display: flex; flex-direction: column; align-items: center; gap: 1rem; text-align: center; }
+    .empty-icon { font-size: 3.2rem; line-height: 1; margin-bottom: 0.5rem; }
+    .empty-title { font-family: 'Cormorant Garamond', serif; font-size: 1.6rem; font-weight: 700; color: var(--cafe); }
+    .empty-text { font-size: 0.875rem; color: var(--texto-s); max-width: 320px; line-height: 1.6; }
+    .btn-primary { display: inline-flex; align-items: center; gap: 0.5rem; background: var(--dorado); color: var(--cafe); font-family: 'Jost', sans-serif; font-weight: 700; font-size: 0.875rem; padding: 0.75rem 1.75rem; border-radius: 12px; text-decoration: none; transition: background var(--t), transform var(--t); margin-top: 0.5rem; border: none; cursor: pointer; }
+    .btn-primary:hover { background: var(--dorado-claro); transform: translateY(-1px); }
+
+    /* No results filter */
+    .no-filter { text-align: center; padding: 2.5rem 1rem; color: var(--texto-s); font-size: 0.875rem; }
+    .no-filter strong { display: block; font-family: 'Cormorant Garamond', serif; font-size: 1.2rem; color: var(--cafe); margin-bottom: 0.25rem; }
   </style>
 </head>
 <body>
+
 <nav class="nav">
   <div class="nav-inner">
     <a href="/tienda" class="nav-brand">
-      <div class="nav-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4" stroke-linecap="round"/><circle cx="12" cy="14" r="2" fill="currentColor" stroke="none"/></svg></div>
-      <span class="nav-title">Panadería Milagro</span>
+      <div class="nav-logo">🥐</div>
+      <span class="nav-brand-name">Panadería Milagro</span>
     </a>
     <div class="nav-links">
-      <a href="/tienda" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Inicio</a>
-      <a href="/tienda/pedidos" class="nav-link active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>Mis pedidos</a>
-      <a href="/tienda/entregas" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas</a>
-      <a href="/tienda/perfil" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Perfil</a>
+      <a href="/tienda" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        Inicio
+      </a>
+      <a href="/tienda/pedidos" class="nav-link active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Mis Pedidos
+      </a>
+      <a href="/tienda/entregas" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+        Entregas
+      </a>
+      <a href="/tienda/perfil" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Perfil
+      </a>
     </div>
-    <div style="display:flex;align-items:center;gap:0.75rem">
-      <span style="font-size:0.8rem;color:rgba(253,246,236,0.65)">Hola, <strong style="color:var(--dorado-claro)">{firstName}</strong></span>
-      <button class="logout-btn" id="logout-btn">Salir</button>
+    <div class="nav-right">
+      <span class="nav-greeting">Hola, <strong>{firstName}</strong></span>
+      <button class="logout-btn-nav" onclick="doLogout()">Salir</button>
     </div>
   </div>
 </nav>
 
 <main class="main">
-  <div class="page-header">
-    <p class="page-eyebrow">✦ Historial</p>
-    <h1 class="page-title">Mis pedidos</h1>
-  </div>
+  <p class="page-eyebrow">✦ Tu historial</p>
+  <h1 class="page-title">Mis pedidos</h1>
+  <p class="page-sub">
+    {orders && orders.length > 0
+      ? `Tienes ${orders.length} pedido${orders.length !== 1 ? 's' : ''} en total`
+      : 'Aquí aparecerán todos tus pedidos'}
+  </p>
 
-  {(!orders || orders.length === 0) && (
-    <div class="empty-state">
-      <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg></div>
-      <h3>Aún no tienes pedidos</h3>
-      <p>Explora nuestro catálogo y haz tu primer pedido</p>
-      <a href="/tienda" class="btn-primary">Ver catálogo</a>
+  {orders && orders.length > 0 ? (
+    <>
+      {/* Filtros */}
+      <div class="filters" id="filter-bar">
+        <button class="filter-btn active" data-filter="todos" onclick="filterOrders('todos')">Todos</button>
+        <button class="filter-btn" data-filter="pendiente"  onclick="filterOrders('pendiente')">Pendientes</button>
+        <button class="filter-btn" data-filter="preparando" onclick="filterOrders('preparando')">En preparación</button>
+        <button class="filter-btn" data-filter="listo"      onclick="filterOrders('listo')">Listos</button>
+        <button class="filter-btn" data-filter="entregado"  onclick="filterOrders('entregado')">Entregados</button>
+        <button class="filter-btn" data-filter="cancelado"  onclick="filterOrders('cancelado')">Cancelados</button>
+      </div>
+
+      <div class="orders-list" id="orders-list">
+        {orders.map((order: any) => {
+          const items = order.order_items ?? [];
+          const visible = items.slice(0, 3);
+          const extra   = items.length - 3;
+          const badgeColor = STATUS_COLOR[order.status] ?? '#6B7280';
+          const badgeBg    = STATUS_BG[order.status]    ?? '#F3F4F6';
+          const label      = STATUS_LABEL[order.status]  ?? order.status;
+          const shortId    = order.id.slice(0, 8).toUpperCase();
+          return (
+            <div class="order-card" data-status={order.status}>
+              {/* Header */}
+              <div class="order-header">
+                <div class="order-id-wrap">
+                  <span class="order-id">#{shortId}</span>
+                  <span class="order-date">{fmtDate(order.created_at)}</span>
+                </div>
+                <div class="order-header-right">
+                  <span class="delivery-tag">
+                    {order.delivery_type === 'delivery' ? '🛵 Domicilio' : '🏪 Recoger'}
+                  </span>
+                  <span class="order-badge" style={'background:' + badgeBg + ';color:' + badgeColor}>
+                    <span class="dot" style={'background:' + badgeColor}></span>
+                    {label}
+                  </span>
+                </div>
+              </div>
+
+              {/* Items */}
+              {visible.length > 0 && (
+                <div class="order-items">
+                  {visible.map((item: any) => (
+                    <div class="order-item">
+                      {item.products?.image_url
+                        ? <img class="item-thumb" src={item.products.image_url} alt={item.products?.name ?? ''} />
+                        : <div class="item-thumb-placeholder">🍞</div>
+                      }
+                      <div class="item-info">
+                        <div class="item-name">{item.products?.name ?? 'Producto'}</div>
+                        <div class="item-qty">× {item.quantity}</div>
+                      </div>
+                      <div class="item-price">{fmtCurrency((item.unit_price ?? 0) * (item.quantity ?? 1))}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {extra > 0 && (
+                <p class="more-items">+ {extra} producto{extra !== 1 ? 's' : ''} más</p>
+              )}
+
+              {/* Dirección delivery */}
+              {order.delivery_type === 'delivery' && order.delivery_address && (
+                <div class="order-address">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                  <span class="order-address-text">{order.delivery_address}</span>
+                </div>
+              )}
+
+              {/* Footer */}
+              <div class="order-footer">
+                <span class="order-notes">
+                  {order.notes ? `"${order.notes}"` : ''}
+                </span>
+                <div class="order-total-wrap">
+                  <span class="order-total-label">Total</span>
+                  <span class="order-total">{fmtCurrency(order.total ?? 0)}</span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div class="no-filter" id="no-filter" style="display:none">
+        <strong>Sin resultados</strong>No tienes pedidos con ese estado todavía.
+      </div>
+    </>
+  ) : (
+    <div class="empty">
+      <div class="empty-icon">🛍️</div>
+      <p class="empty-title">Sin pedidos todavía</p>
+      <p class="empty-text">Cuando realices tu primer pedido aparecerá aquí con todos los detalles.</p>
+      <a href="/tienda" class="btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:16px;height:16px"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>
+        Ver catálogo
+      </a>
     </div>
   )}
-
-  {(orders ?? []).map((order: any) => (
-    <div class="order-card">
-      <div class="order-card-header" onclick="window.toggleOrder(this)">
-        <div>
-          <div class="order-id">Pedido #{order.id.slice(-6).toUpperCase()}</div>
-          <div class="order-meta">{new Date(order.created_at).toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })}</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:1rem">
-          <span class="status-pill" style={`color:${statusColor[order.status]??'#5C3D1E'};background:${statusBg[order.status]??'rgba(232,201,122,0.2)'};border:1px solid currentColor`}>
-            {statusLabel[order.status] ?? order.status}
-          </span>
-          <span class="order-total">${Number(order.total).toFixed(2)}</span>
-          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M6 9l6 6 6-6"/></svg>
-        </div>
-      </div>
-      <div class="order-body">
-        <ul class="items-list">
-          {(order.order_items ?? []).map((item: any) => (
-            <li>
-              <span>{item.products?.name ?? 'Producto'} × {item.quantity}</span>
-              <span>${(item.unit_price * item.quantity).toFixed(2)}</span>
-            </li>
-          ))}
-        </ul>
-        <div class="order-detail-grid">
-          <div class="detail-item">
-            <label>Tipo de entrega</label>
-            <span>{order.delivery_type === 'delivery' ? '🚚 Domicilio' : '🏪 Recolección'}</span>
-          </div>
-          {order.delivery_address && (
-            <div class="detail-item">
-              <label>Dirección</label>
-              <span>{order.delivery_address}</span>
-            </div>
-          )}
-          {order.notes && (
-            <div class="detail-item">
-              <label>Notas</label>
-              <span>{order.notes}</span>
-            </div>
-          )}
-          <div class="detail-item">
-            <label>Total</label>
-            <span style="font-family:'Cormorant Garamond',serif;font-size:1.1rem">${Number(order.total).toFixed(2)} MXN</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  ))}
 </main>
 
 <script>
-// @ts-nocheck
-window.toggleOrder = function(header) {
-  const body = header.nextElementSibling;
-  const chevron = header.querySelector('.chevron');
-  body.classList.toggle('open');
-  chevron.classList.toggle('open');
-};
-document.getElementById('logout-btn')?.addEventListener('click', () => {
+function doLogout() {
   document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
   document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
   window.location.href = '/auth/login';
-});
+}
+
+function filterOrders(status) {
+  // Actualizar botones
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.filter === status);
+  });
+
+  const cards = document.querySelectorAll('.order-card');
+  let visible = 0;
+  cards.forEach(card => {
+    const show = status === 'todos' || card.dataset.status === status;
+    card.style.display = show ? '' : 'none';
+    if (show) visible++;
+  });
+
+  const noFilter = document.getElementById('no-filter');
+  if (noFilter) noFilter.style.display = visible === 0 ? '' : 'none';
+}
 </script>
 </body>
 </html>

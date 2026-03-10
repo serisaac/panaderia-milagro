@@ -1,970 +1,485 @@
 ---
-// src/pages/dashboard.astro
-// Protected by middleware - user is authenticated
+import { createClient } from '@supabase/supabase-js';
 
-import { createSupabaseServerClient } from '../lib/supabase';
+const SUPABASE_URL  = 'https://qjxhmgbumghawwdjtvmd.supabase.co';
+const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI';
 
-const supabase = createSupabaseServerClient(Astro);
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON);
 
-// Leer el token de la cookie para obtener el usuario autenticado
 const accessToken = Astro.cookies.get('sb-access-token')?.value;
-
 let user = null;
 if (accessToken) {
   const { data } = await supabase.auth.getUser(accessToken);
   user = data?.user ?? null;
 }
+if (!user) return Astro.redirect('/auth/login');
 
-// Fetch profile
-let profile = null;
-if (user) {
-  const { data } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single();
-  profile = data;
-}
+const { data: profile } = await supabase
+  .from('profiles').select('full_name, role').eq('id', user.id).single();
 
-const role = profile?.role ?? 'cliente';
+if (profile?.role === 'cliente') return Astro.redirect('/tienda');
 
-// Busca el nombre en múltiples fuentes:
-// 1. Tabla profiles (full_name)
-// 2. user_metadata (si guardaste el nombre al registrarte)
-// 3. Email (parte antes del @)
-const fullName =
-  profile?.full_name ||
-  user?.user_metadata?.full_name ||
-  user?.user_metadata?.name ||
-  user?.email?.split('@')[0] ||
-  'Bienvenido';
-
-const firstName = fullName.split(' ')[0];
-
-// Fetch summary stats
+// ── Stats generales ────────────────────────────────────
 const [
-  { count: ordersCount },
-  { count: productsCount },
-  { count: pendingCount },
+  { count: totalOrders },
+  { count: pendingOrders },
+  { data: products },
+  { data: recentOrders },
+  { data: deliveries },
+  { data: employees },
 ] = await Promise.all([
   supabase.from('orders').select('*', { count: 'exact', head: true }),
-  supabase.from('products').select('*', { count: 'exact', head: true }),
-  supabase.from('orders').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
+  supabase.from('orders').select('*', { count: 'exact', head: true }).eq('status', 'pendiente'),
+  supabase.from('products').select('id, name, price, is_available, image_url, categories(name)').order('name'),
+  supabase.from('orders')
+    .select('id, status, delivery_type, total, created_at, profiles!orders_customer_id_fkey(full_name), order_items(quantity, products(name))')
+    .order('created_at', { ascending: false })
+    .limit(8),
+  supabase.from('deliveries').select('id, status, driver_name, address, orders(id, total, profiles!orders_customer_id_fkey(full_name))').order('id', { ascending: false }).limit(6),
+  supabase.from('profiles').select('id, full_name, role').in('role', ['admin', 'empleado']),
 ]);
 
-const navItems = [
-  { href: '/dashboard', label: 'Inicio', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', active: true },
-  { href: '/dashboard/orders', label: 'Pedidos', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2' },
-  { href: '/dashboard/products', label: 'Productos', icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4' },
-  { href: '/dashboard/inventory', label: 'Inventario', icon: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10' },
-  { href: '/dashboard/deliveries', label: 'Entregas', icon: 'M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0' },
-];
+const activeProducts = products?.filter((p: any) => p.is_available).length ?? 0;
+const todayDeliveries = deliveries?.filter((d: any) => d.status !== 'entregado').length ?? 0;
 
-if (role === 'admin' || role === 'empleado') {
-  navItems.push({ href: '/dashboard/categories', label: 'Categorías', icon: 'M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z' });
+const hora = new Date().getHours();
+const saludo = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches';
+const firstName = (profile?.full_name ?? user.email ?? '').split(' ')[0];
+
+function fmtCurrency(n: number) {
+  return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n);
 }
-if (role === 'admin') {
-  navItems.push({ href: '/dashboard/users', label: 'Usuarios', icon: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z' });
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
+function shortId(id: string) { return id.slice(0, 8).toUpperCase(); }
 
-const roleLabels: Record<string, string> = { admin: 'Administrador', empleado: 'Empleado', cliente: 'Cliente' };
-const roleLabel = roleLabels[role] ?? 'Cliente';
-const roleBadgeColors: Record<string, string> = { admin: '#B8860B', empleado: '#6B4F2A', cliente: '#8B6914' };
-const roleBadgeColor = roleBadgeColors[role] ?? '#8B6914';
-
-const hour = new Date().getHours();
-const greeting = hour < 12 ? 'Buenos días' : hour < 18 ? 'Buenas tardes' : 'Buenas noches';
+const STATUS_LABEL: Record<string,string> = { pendiente:'Pendiente', preparando:'Preparando', listo:'Listo', entregado:'Entregado', cancelado:'Cancelado' };
+const STATUS_COLOR: Record<string,string> = { pendiente:'#D97706', preparando:'#2563EB', listo:'#7C3AED', entregado:'#15803D', cancelado:'#B91C1C' };
+const STATUS_BG:    Record<string,string> = { pendiente:'#FEF3C7', preparando:'#EFF6FF', listo:'#F5F3FF', entregado:'#F0FDF4', cancelado:'#FEF2F2' };
+const DELIVERY_COLOR: Record<string,string> = { asignado:'#D97706', en_camino:'#2563EB', entregado:'#15803D' };
+const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#EFF6FF', entregado:'#F0FDF4' };
 ---
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Dashboard — Panadería Milagro</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Jost:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
     :root {
-      --cafe-oscuro:   #2C1810;
-      --cafe-medio:    #5C3317;
-      --cafe-suave:    #8B6914;
-      --dorado:        #C9973A;
-      --dorado-claro:  #E8C97A;
-      --crema:         #FDF6EC;
-      --crema-oscura:  #F5E8D0;
-      --crema-borde:   #EDD9B0;
-      --texto-oscuro:  #1A0F08;
-      --texto-medio:   #5C3D1E;
-      --texto-suave:   #9B7B4A;
-      --sidebar-w:     260px;
-      --transition:    0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      --cafe:         #2C1810;
+      --cafe-mid:     #5C3317;
+      --cafe-light:   #8B5A3A;
+      --dorado:       #C9973A;
+      --dorado-claro: #E8C97A;
+      --dorado-pale:  #FDF0D5;
+      --crema:        #FDF6EC;
+      --crema-o:      #F5E8D0;
+      --crema-b:      #EDD9B0;
+      --texto:        #1A0F08;
+      --texto-m:      #5C3D1E;
+      --texto-s:      #9B7B4A;
+      --border:       #E8D5BC;
+      --white:        #FFFDF8;
+      --sidebar-w:    260px;
+      --t:            0.22s cubic-bezier(0.4,0,0.2,1);
     }
-
-    html, body {
-      height: 100%;
-      font-family: 'Jost', sans-serif;
-      background: var(--crema);
-      color: var(--texto-oscuro);
-      -webkit-font-smoothing: antialiased;
-    }
-
-    /* ── LAYOUT ── */
-    .layout {
-      display: flex;
-      min-height: 100vh;
-    }
+    html, body { min-height: 100vh; font-family: 'Jost', sans-serif; background: var(--crema); color: var(--texto); -webkit-font-smoothing: antialiased; display: flex; }
 
     /* ── SIDEBAR ── */
-    .sidebar {
-      width: var(--sidebar-w);
-      background: var(--cafe-oscuro);
-      display: flex;
-      flex-direction: column;
-      position: fixed;
-      top: 0; left: 0; bottom: 0;
-      z-index: 100;
-      overflow: hidden;
-    }
+    .sidebar { width: var(--sidebar-w); min-height: 100vh; background: var(--cafe); display: flex; flex-direction: column; position: fixed; top: 0; left: 0; z-index: 50; }
+    .sidebar-brand { padding: 1.5rem 1.25rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .brand-logo { width: 44px; height: 44px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; margin-bottom: 0.75rem; }
+    .brand-name { font-family: 'Cormorant Garamond', serif; font-size: 1.2rem; font-weight: 700; color: var(--crema); line-height: 1.2; }
+    .brand-sub { font-size: 0.65rem; color: rgba(253,246,236,0.4); letter-spacing: 0.18em; text-transform: uppercase; margin-top: 0.2rem; }
 
-    .sidebar::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background:
-        radial-gradient(ellipse 120% 60% at 50% -10%, rgba(201,151,58,0.18) 0%, transparent 60%),
-        radial-gradient(ellipse 80% 80% at -10% 100%, rgba(92,51,23,0.4) 0%, transparent 50%);
-      pointer-events: none;
-    }
+    .sidebar-nav { padding: 1.25rem 0.75rem; flex: 1; display: flex; flex-direction: column; gap: 0.15rem; }
+    .nav-label { font-size: 0.6rem; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(253,246,236,0.3); padding: 0.6rem 0.6rem 0.35rem; font-weight: 600; }
+    .nav-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem; border-radius: 10px; color: rgba(253,246,236,0.55); text-decoration: none; font-size: 0.845rem; font-weight: 500; transition: all var(--t); }
+    .nav-item svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .nav-item:hover { background: rgba(201,151,58,0.1); color: var(--dorado-claro); }
+    .nav-item.active { background: rgba(201,151,58,0.18); color: var(--dorado-claro); font-weight: 600; }
+    .nav-item .badge { margin-left: auto; background: var(--dorado); color: var(--cafe); font-size: 0.65rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 99px; }
 
-    .sidebar-logo {
-      padding: 2rem 1.75rem 1.5rem;
-      border-bottom: 1px solid rgba(201,151,58,0.2);
-      position: relative;
-    }
-
-    .logo-icon {
-      width: 42px; height: 42px;
-      background: linear-gradient(135deg, var(--dorado) 0%, var(--dorado-claro) 100%);
-      border-radius: 12px;
-      display: flex; align-items: center; justify-content: center;
-      margin-bottom: 0.75rem;
-      box-shadow: 0 4px 16px rgba(201,151,58,0.35);
-    }
-
-    .logo-icon svg { width: 22px; height: 22px; color: var(--cafe-oscuro); }
-
-    .sidebar-logo h1 {
-      font-family: 'Cormorant Garamond', serif;
-      font-size: 1.35rem;
-      font-weight: 600;
-      color: var(--crema);
-      letter-spacing: 0.02em;
-      line-height: 1.2;
-    }
-
-    .sidebar-logo p {
-      font-size: 0.7rem;
-      font-weight: 300;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-      color: var(--dorado-claro);
-      margin-top: 0.15rem;
-      opacity: 0.8;
-    }
-
-    .sidebar-nav {
-      flex: 1;
-      padding: 1.25rem 0.75rem;
-      overflow-y: auto;
-      scrollbar-width: none;
-    }
-    .sidebar-nav::-webkit-scrollbar { display: none; }
-
-    .nav-section-label {
-      font-size: 0.62rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: rgba(201,151,58,0.5);
-      font-weight: 500;
-      padding: 0.5rem 1rem 0.4rem;
-      margin-top: 0.5rem;
-    }
-
-    .nav-item {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 0.65rem 1rem;
-      border-radius: 10px;
-      color: rgba(253,246,236,0.65);
-      text-decoration: none;
-      font-size: 0.875rem;
-      font-weight: 400;
-      letter-spacing: 0.01em;
-      transition: all var(--transition);
-      margin-bottom: 0.15rem;
-      position: relative;
-    }
-
-    .nav-item svg {
-      width: 18px; height: 18px;
-      flex-shrink: 0;
-      opacity: 0.7;
-      transition: opacity var(--transition);
-    }
-
-    .nav-item:hover {
-      background: rgba(201,151,58,0.1);
-      color: var(--dorado-claro);
-    }
-    .nav-item:hover svg { opacity: 1; }
-
-    .nav-item.active {
-      background: linear-gradient(135deg, rgba(201,151,58,0.2), rgba(201,151,58,0.08));
-      color: var(--dorado-claro);
-      font-weight: 500;
-    }
-    .nav-item.active svg { opacity: 1; color: var(--dorado); }
-    .nav-item.active::before {
-      content: '';
-      position: absolute;
-      left: 0; top: 20%; bottom: 20%;
-      width: 3px;
-      background: var(--dorado);
-      border-radius: 0 2px 2px 0;
-    }
-
-    .sidebar-footer {
-      padding: 1rem 0.75rem 1.5rem;
-      border-top: 1px solid rgba(201,151,58,0.15);
-    }
-
-    .user-card {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 0.75rem;
-      border-radius: 10px;
-      background: rgba(201,151,58,0.07);
-      margin-bottom: 0.5rem;
-    }
-
-    .user-avatar {
-      width: 36px; height: 36px;
-      background: linear-gradient(135deg, var(--dorado) 0%, var(--cafe-suave) 100%);
-      border-radius: 50%;
-      display: flex; align-items: center; justify-content: center;
-      font-family: 'Cormorant Garamond', serif;
-      font-size: 1rem;
-      font-weight: 600;
-      color: var(--crema);
-      flex-shrink: 0;
-    }
-
+    .sidebar-user { padding: 1rem 1.25rem; border-top: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; gap: 0.75rem; }
+    .user-avatar { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); display: flex; align-items: center; justify-content: center; font-family: 'Cormorant Garamond', serif; font-size: 0.9rem; font-weight: 700; color: var(--cafe); flex-shrink: 0; }
     .user-info { flex: 1; min-width: 0; }
-    .user-name {
-      font-size: 0.8rem;
-      font-weight: 500;
-      color: var(--crema);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .user-role-badge {
-      display: inline-block;
-      font-size: 0.6rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--dorado-claro);
-      opacity: 0.75;
-    }
+    .user-name { font-size: 0.78rem; font-weight: 600; color: var(--crema); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-role { font-size: 0.65rem; color: var(--dorado-claro); text-transform: uppercase; letter-spacing: 0.08em; }
+    .logout-btn { background: none; border: none; cursor: pointer; color: rgba(253,246,236,0.35); padding: 0.25rem; border-radius: 6px; transition: color var(--t); display: flex; }
+    .logout-btn:hover { color: #f87171; }
+    .logout-btn svg { width: 15px; height: 15px; }
 
-    .logout-btn {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      width: 100%;
-      padding: 0.55rem 0.75rem;
-      background: transparent;
-      border: 1px solid rgba(201,151,58,0.15);
-      border-radius: 8px;
-      color: rgba(253,246,236,0.5);
-      font-family: 'Jost', sans-serif;
-      font-size: 0.775rem;
-      letter-spacing: 0.04em;
-      cursor: pointer;
-      transition: all var(--transition);
-    }
-    .logout-btn svg { width: 14px; height: 14px; }
-    .logout-btn:hover {
-      background: rgba(180,60,40,0.15);
-      border-color: rgba(180,60,40,0.3);
-      color: #E88;
-    }
+    /* ── MAIN ── */
+    .main-wrap { margin-left: var(--sidebar-w); flex: 1; min-width: 0; }
+    .topbar { background: var(--white); border-bottom: 1px solid var(--border); padding: 0 2rem; height: 60px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 40; }
+    .breadcrumb { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; color: var(--texto-s); }
+    .breadcrumb a { color: var(--texto-s); text-decoration: none; }
+    .breadcrumb a:hover { color: var(--dorado); }
+    .breadcrumb svg { width: 12px; height: 12px; }
+    .topbar-right { display: flex; align-items: center; gap: 1rem; font-size: 0.78rem; color: var(--texto-s); }
 
-    /* ── MAIN CONTENT ── */
-    .main {
-      margin-left: var(--sidebar-w);
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-height: 100vh;
-    }
+    .content { padding: 2rem 2rem 4rem; }
 
-    .topbar {
-      height: 64px;
-      background: var(--crema);
-      border-bottom: 1px solid var(--crema-borde);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 2rem;
-      position: sticky;
-      top: 0;
-      z-index: 50;
-    }
-
-    .topbar-left {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .breadcrumb {
-      font-size: 0.8rem;
-      color: var(--texto-suave);
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-    }
-    .breadcrumb span { color: var(--texto-oscuro); font-weight: 500; }
-
-    .topbar-right {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-
-    .date-display {
-      font-size: 0.775rem;
-      color: var(--texto-suave);
-      font-weight: 300;
-      letter-spacing: 0.03em;
-    }
-
-    .notif-btn {
-      width: 36px; height: 36px;
-      border-radius: 50%;
-      border: 1px solid var(--crema-borde);
-      background: transparent;
-      display: flex; align-items: center; justify-content: center;
-      cursor: pointer;
-      transition: all var(--transition);
-      position: relative;
-    }
-    .notif-btn svg { width: 16px; height: 16px; color: var(--texto-medio); }
-    .notif-btn:hover { background: var(--crema-oscura); border-color: var(--dorado); }
-    .notif-dot {
-      position: absolute;
-      top: 6px; right: 6px;
-      width: 7px; height: 7px;
-      background: var(--dorado);
-      border-radius: 50%;
-      border: 1.5px solid var(--crema);
-    }
-
-    /* ── PAGE CONTENT ── */
-    .content {
-      padding: 2.5rem 2rem;
-      flex: 1;
-    }
-
-    .welcome-section {
-      margin-bottom: 2.5rem;
-    }
-
-    .welcome-eyebrow {
-      font-size: 0.72rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--dorado);
-      font-weight: 500;
-      margin-bottom: 0.4rem;
-    }
-
-    .welcome-heading {
-      font-family: 'Cormorant Garamond', serif;
-      font-size: clamp(2rem, 3vw, 2.75rem);
-      font-weight: 500;
-      color: var(--cafe-oscuro);
-      line-height: 1.1;
-      letter-spacing: -0.01em;
-    }
-
-    .welcome-heading em {
-      font-style: italic;
-      color: var(--dorado);
-    }
-
-    .welcome-sub {
-      margin-top: 0.5rem;
-      font-size: 0.875rem;
-      color: var(--texto-suave);
-      font-weight: 300;
-    }
-
-    /* ── STATS GRID ── */
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 1.25rem;
-      margin-bottom: 2.5rem;
-    }
-
-    .stat-card {
-      background: white;
-      border: 1px solid var(--crema-borde);
-      border-radius: 16px;
-      padding: 1.5rem 1.5rem 1.25rem;
-      position: relative;
-      overflow: hidden;
-      transition: transform var(--transition), box-shadow var(--transition);
-      animation: fadeUp 0.5s both;
-    }
-
-    .stat-card:nth-child(1) { animation-delay: 0.05s; }
-    .stat-card:nth-child(2) { animation-delay: 0.1s; }
-    .stat-card:nth-child(3) { animation-delay: 0.15s; }
-    .stat-card:nth-child(4) { animation-delay: 0.2s; }
-
-    .stat-card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 32px rgba(44,24,16,0.1);
-    }
-
-    .stat-card::after {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 3px;
-      background: linear-gradient(90deg, var(--dorado), var(--dorado-claro));
-      opacity: 0;
-      transition: opacity var(--transition);
-    }
-    .stat-card:hover::after { opacity: 1; }
-
-    .stat-icon {
-      width: 40px; height: 40px;
-      border-radius: 10px;
-      display: flex; align-items: center; justify-content: center;
-      margin-bottom: 1rem;
-    }
-    .stat-icon svg { width: 20px; height: 20px; }
-    .stat-icon.gold { background: rgba(201,151,58,0.12); color: var(--dorado); }
-    .stat-icon.brown { background: rgba(92,51,23,0.1); color: var(--cafe-medio); }
-    .stat-icon.warm { background: rgba(139,105,20,0.12); color: var(--cafe-suave); }
-    .stat-icon.accent { background: rgba(44,24,16,0.07); color: var(--cafe-oscuro); }
-
-    .stat-value {
-      font-family: 'Cormorant Garamond', serif;
-      font-size: 2.25rem;
-      font-weight: 600;
-      color: var(--cafe-oscuro);
-      line-height: 1;
-      margin-bottom: 0.3rem;
-    }
-
-    .stat-label {
-      font-size: 0.8rem;
-      color: var(--texto-suave);
-      font-weight: 400;
-      letter-spacing: 0.02em;
-    }
-
-    .stat-change {
-      margin-top: 0.75rem;
-      padding-top: 0.75rem;
-      border-top: 1px solid var(--crema-borde);
-      font-size: 0.72rem;
-      color: var(--texto-suave);
-      display: flex;
-      align-items: center;
-      gap: 0.35rem;
-    }
-    .stat-change .up { color: #5B8C5A; }
-    .stat-change .down { color: #B05050; }
-
-    /* ── CONTENT GRID ── */
-    .content-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1.25rem;
-      margin-bottom: 2rem;
-    }
-
-    .panel {
-      background: white;
-      border: 1px solid var(--crema-borde);
-      border-radius: 16px;
-      overflow: hidden;
-      animation: fadeUp 0.5s 0.25s both;
-    }
-
-    .panel-header {
-      padding: 1.25rem 1.5rem;
-      border-bottom: 1px solid var(--crema-borde);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .panel-title {
-      font-family: 'Cormorant Garamond', serif;
-      font-size: 1.1rem;
-      font-weight: 600;
-      color: var(--cafe-oscuro);
-      letter-spacing: 0.01em;
-    }
-
-    .panel-action {
-      font-size: 0.75rem;
-      color: var(--dorado);
-      text-decoration: none;
-      font-weight: 500;
-      letter-spacing: 0.04em;
-      transition: color var(--transition);
-    }
-    .panel-action:hover { color: var(--cafe-medio); }
-
-    .panel-body { padding: 1.25rem 1.5rem; }
-
-    /* Quick actions */
-    .quick-actions {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0.75rem;
-    }
-
-    .qa-btn {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 1rem 0.75rem;
-      border: 1px solid var(--crema-borde);
-      border-radius: 12px;
-      background: var(--crema);
-      color: var(--texto-medio);
-      text-decoration: none;
-      font-size: 0.775rem;
-      font-weight: 500;
-      letter-spacing: 0.02em;
-      transition: all var(--transition);
-      text-align: center;
-    }
-    .qa-btn svg { width: 22px; height: 22px; }
-    .qa-btn:hover {
-      background: var(--cafe-oscuro);
-      color: var(--dorado-claro);
-      border-color: var(--cafe-oscuro);
-      transform: translateY(-1px);
-    }
-
-    /* Recent orders list */
-    .order-list { list-style: none; }
-    .order-item {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 0.75rem 0;
-      border-bottom: 1px solid var(--crema-borde);
-      font-size: 0.825rem;
-    }
-    .order-item:last-child { border-bottom: none; padding-bottom: 0; }
-
-    .order-dot {
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-    .dot-pending { background: #E8C97A; }
-    .dot-completed { background: #7AB87A; }
-    .dot-cancelled { background: #E88080; }
-
-    .order-desc { flex: 1; color: var(--texto-medio); }
-    .order-desc strong { color: var(--cafe-oscuro); font-weight: 500; display: block; }
-    .order-amount { font-weight: 600; color: var(--cafe-oscuro); font-size: 0.875rem; }
-    .order-time { font-size: 0.7rem; color: var(--texto-suave); }
+    /* Page header */
+    .page-header { margin-bottom: 2rem; }
+    .page-eyebrow { font-size: 0.68rem; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dorado); margin-bottom: 0.35rem; }
+    .page-title { font-family: 'Cormorant Garamond', serif; font-size: 2.2rem; font-weight: 700; color: var(--cafe); letter-spacing: -0.02em; line-height: 1.15; }
+    .page-title em { font-style: italic; color: var(--dorado); }
+    .page-sub { font-size: 0.875rem; color: var(--texto-s); margin-top: 0.3rem; }
 
     /* Role banner */
-    .role-banner {
-      background: linear-gradient(135deg, var(--cafe-oscuro) 0%, var(--cafe-medio) 100%);
-      border-radius: 16px;
-      padding: 1.75rem 2rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      margin-bottom: 1.25rem;
-      position: relative;
-      overflow: hidden;
-      animation: fadeUp 0.5s 0.3s both;
-    }
+    .role-banner { background: var(--cafe); border-radius: 16px; padding: 1.25rem 1.75rem; display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.75rem; }
+    .role-banner-text h3 { font-family: 'Cormorant Garamond', serif; font-size: 1.1rem; font-weight: 600; color: var(--crema); }
+    .role-banner-text p { font-size: 0.78rem; color: rgba(253,246,236,0.55); margin-top: 0.2rem; }
+    .role-tag { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.45rem 1.1rem; background: rgba(201,151,58,0.15); border: 1px solid rgba(201,151,58,0.3); border-radius: 8px; color: var(--dorado-claro); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+    .role-tag svg { width: 14px; height: 14px; }
 
-    .role-banner::before {
-      content: '';
-      position: absolute;
-      right: -30px; top: -30px;
-      width: 180px; height: 180px;
-      background: radial-gradient(circle, rgba(201,151,58,0.15) 0%, transparent 70%);
-    }
+    /* Stats grid */
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.75rem; }
+    .stat-card { background: var(--white); border: 1px solid var(--border); border-radius: 16px; padding: 1.25rem 1.5rem; }
+    .stat-icon { width: 38px; height: 38px; border-radius: 10px; background: var(--dorado-pale); display: flex; align-items: center; justify-content: center; margin-bottom: 1rem; }
+    .stat-icon svg { width: 18px; height: 18px; color: var(--dorado); }
+    .stat-value { font-family: 'Cormorant Garamond', serif; font-size: 2.2rem; font-weight: 700; color: var(--cafe); line-height: 1; margin-bottom: 0.3rem; }
+    .stat-label { font-size: 0.78rem; color: var(--texto-s); }
+    .stat-hint { font-size: 0.7rem; color: var(--texto-s); margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--crema-o); }
+    .stat-hint.warn { color: #D97706; }
+    .stat-hint.ok { color: #15803D; }
 
-    .banner-text h3 {
-      font-family: 'Cormorant Garamond', serif;
-      font-size: 1.2rem;
-      font-weight: 500;
-      color: var(--crema);
-      margin-bottom: 0.25rem;
-    }
+    /* Tables section */
+    .tables-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; }
+    .table-card { background: var(--white); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; }
+    .table-card.full { grid-column: 1 / -1; }
 
-    .banner-text p {
-      font-size: 0.8rem;
-      color: rgba(253,246,236,0.6);
-      font-weight: 300;
-    }
+    .table-head { padding: 1.1rem 1.5rem; border-bottom: 1px solid var(--crema-o); display: flex; align-items: center; justify-content: space-between; }
+    .table-title { font-family: 'Cormorant Garamond', serif; font-size: 1.05rem; font-weight: 700; color: var(--cafe); }
+    .table-link { font-size: 0.75rem; color: var(--dorado); text-decoration: none; font-weight: 600; transition: color var(--t); }
+    .table-link:hover { color: var(--cafe); }
 
-    .banner-badge {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      background: rgba(201,151,58,0.2);
-      border: 1px solid rgba(201,151,58,0.35);
-      border-radius: 8px;
-      padding: 0.5rem 1rem;
-      font-size: 0.775rem;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--dorado-claro);
-      flex-shrink: 0;
-    }
+    table { width: 100%; border-collapse: collapse; }
+    thead tr { background: var(--crema); }
+    thead th { padding: 0.6rem 1.25rem; text-align: left; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--texto-s); white-space: nowrap; }
+    tbody tr { border-bottom: 1px solid var(--crema-o); transition: background var(--t); }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--crema); }
+    td { padding: 0.8rem 1.25rem; font-size: 0.82rem; color: var(--texto-m); vertical-align: middle; }
 
-    /* ── DECORATIVE DIVIDER ── */
-    .ornamental-divider {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      margin: 0.5rem 0 1.75rem;
-      opacity: 0.4;
-    }
-    .ornamental-divider::before, .ornamental-divider::after {
-      content: '';
-      flex: 1;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, var(--dorado), transparent);
-    }
-    .ornamental-divider span { font-size: 0.9rem; color: var(--dorado); }
+    .badge { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.22rem 0.7rem; border-radius: 99px; font-size: 0.7rem; font-weight: 600; white-space: nowrap; }
+    .badge .dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+    .order-id { font-family: 'Jost', monospace; font-size: 0.75rem; font-weight: 600; color: var(--cafe); }
+    .customer-name { font-weight: 600; color: var(--cafe); }
+    .amount { font-family: 'Cormorant Garamond', serif; font-size: 1rem; font-weight: 700; color: var(--cafe); }
+    .prod-img { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; background: var(--crema-o); }
+    .prod-img-placeholder { width: 36px; height: 36px; border-radius: 8px; background: var(--crema-o); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+    .prod-name { font-weight: 600; color: var(--cafe); }
+    .prod-cat { font-size: 0.72rem; color: var(--texto-s); }
+    .avail-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
-    /* ── ANIMATIONS ── */
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(16px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
+    /* Acción botón en tabla */
+    .action-select { padding: 0.3rem 0.5rem; border: 1px solid var(--border); border-radius: 7px; font-family: 'Jost', sans-serif; font-size: 0.75rem; color: var(--texto-m); background: var(--crema); cursor: pointer; transition: border-color var(--t); }
+    .action-select:focus { outline: none; border-color: var(--dorado); }
 
-    /* ── RESPONSIVE ── */
-    @media (max-width: 900px) {
-      .content-grid { grid-template-columns: 1fr; }
-    }
-    @media (max-width: 700px) {
-      .sidebar { transform: translateX(-100%); }
-      .main { margin-left: 0; }
-      .stats-grid { grid-template-columns: repeat(2, 1fr); }
-    }
+    /* Empty */
+    .empty-row td { text-align: center; padding: 2rem; color: var(--texto-s); font-style: italic; font-size: 0.82rem; }
+
+    /* Toast */
+    .toast { position: fixed; bottom: 1.75rem; right: 1.75rem; z-index: 999; display: flex; align-items: center; gap: 0.65rem; padding: 0.85rem 1.25rem; border-radius: 12px; font-size: 0.82rem; font-weight: 500; transform: translateY(8px); opacity: 0; transition: all 0.28s cubic-bezier(0.4,0,0.2,1); pointer-events: none; min-width: 240px; box-shadow: 0 8px 30px rgba(44,24,16,0.15); }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.success { background: #F0FDF4; color: #15803D; border: 1px solid #BBF7D0; }
+    .toast.error   { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
+    .toast svg { width: 16px; height: 16px; flex-shrink: 0; }
   </style>
 </head>
 <body>
-<div class="layout">
 
-  <!-- SIDEBAR -->
-  <aside class="sidebar">
-    <div class="sidebar-logo">
-      <div class="logo-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/>
-          <path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4" stroke-linecap="round"/>
-          <circle cx="12" cy="14" r="2" fill="currentColor" stroke="none"/>
-        </svg>
-      </div>
-      <h1>Panadería Milagro</h1>
-      <p>Artesanal desde 1985</p>
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-logo">🥐</div>
+    <div class="brand-name">Panadería Milagro</div>
+    <div class="brand-sub">Artesanal desde 1985</div>
+  </div>
+
+  <nav class="sidebar-nav">
+    <div class="nav-label">Navegación</div>
+    <a href="/dashboard" class="nav-item active">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+      Inicio
+    </a>
+    <a href="/dashboard/orders" class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      Pedidos
+      {(pendingOrders ?? 0) > 0 && <span class="badge">{pendingOrders}</span>}
+    </a>
+    <a href="/dashboard/products" class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg>
+      Productos
+    </a>
+    <a href="/dashboard/inventory" class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      Inventario
+    </a>
+    <a href="/dashboard/deliveries" class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+      Entregas
+    </a>
+    <a href="/dashboard/categories" class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+      Categorías
+    </a>
+    <a href="/dashboard/users" class="nav-item">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+      Usuarios
+    </a>
+  </nav>
+
+  <div class="sidebar-user">
+    <div class="user-avatar">
+      {(profile?.full_name ?? user.email ?? '?').split(' ').map((w: string) => w[0]).slice(0,2).join('').toUpperCase()}
+    </div>
+    <div class="user-info">
+      <div class="user-name">{profile?.full_name ?? user.email}</div>
+      <div class="user-role">{profile?.role ?? 'admin'}</div>
+    </div>
+    <button class="logout-btn" onclick="doLogout()" title="Cerrar sesión">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+    </button>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main-wrap">
+  <!-- Topbar -->
+  <div class="topbar">
+    <div class="breadcrumb">
+      <a href="/dashboard">Panadería Milagro</a>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+      <span>Dashboard</span>
+    </div>
+    <div class="topbar-right">
+      <span>{new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })}</span>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- Header -->
+    <div class="page-header">
+      <p class="page-eyebrow">✦ Panel de control</p>
+      <h1 class="page-title">{saludo}, <em>{firstName}</em></h1>
+      <p class="page-sub">Aquí tienes un resumen de la actividad de hoy en Panadería Milagro.</p>
     </div>
 
-    <nav class="sidebar-nav">
-      <div class="nav-section-label">Navegación</div>
-      {navItems.map(item => (
-        <a href={item.href} class={`nav-item ${item.active ? 'active' : ''}`}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d={item.icon} />
-          </svg>
-          {item.label}
-        </a>
-      ))}
-    </nav>
-
-    <div class="sidebar-footer">
-      <div class="user-card">
-        <div class="user-avatar">{firstName[0].toUpperCase()}</div>
-        <div class="user-info">
-          <div class="user-name">{fullName !== 'Bienvenido' ? fullName : user?.email}</div>
-          <span class="user-role-badge">{roleLabel}</span>
-        </div>
+    <!-- Role banner -->
+    <div class="role-banner">
+      <div class="role-banner-text">
+        <h3>{profile?.role === 'admin' ? 'Acceso completo de administrador' : 'Panel de empleado'}</h3>
+        <p>{profile?.role === 'admin' ? 'Tienes control total sobre todos los módulos del sistema.' : 'Puedes gestionar pedidos, inventario y entregas.'}</p>
       </div>
-      <button class="logout-btn" id="logout-btn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>
-        </svg>
-        Cerrar sesión
-      </button>
+      <div class="role-tag">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        {(profile?.role ?? 'admin').toUpperCase()}
+      </div>
     </div>
-  </aside>
 
-  <!-- MAIN -->
-  <div class="main">
-    <!-- TOPBAR -->
-    <header class="topbar">
-      <div class="topbar-left">
-        <div class="breadcrumb">
-          Panadería Milagro <span>›</span> <span>Dashboard</span>
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+        <div class="stat-value">{totalOrders ?? 0}</div>
+        <div class="stat-label">Pedidos totales</div>
+        <div class="stat-hint">↑ activos en el sistema</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/></svg></div>
+        <div class="stat-value">{activeProducts}</div>
+        <div class="stat-label">Productos activos</div>
+        <div class="stat-hint ok">En catálogo disponible</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+        <div class="stat-value">{pendingOrders ?? 0}</div>
+        <div class="stat-label">Pedidos pendientes</div>
+        <div class={"stat-hint" + ((pendingOrders ?? 0) > 0 ? " warn" : " ok")}>
+          {(pendingOrders ?? 0) > 0 ? 'Requieren atención' : 'Todo al día'}
         </div>
       </div>
-      <div class="topbar-right">
-        <span class="date-display" id="date-display"></span>
-        <button class="notif-btn" aria-label="Notificaciones">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/>
-          </svg>
-          <span class="notif-dot"></span>
-        </button>
+      <div class="stat-card">
+        <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></div>
+        <div class="stat-value">{todayDeliveries}</div>
+        <div class="stat-label">Entregas activas</div>
+        <div class="stat-hint">En proceso de entrega</div>
       </div>
-    </header>
+    </div>
 
-    <!-- CONTENT -->
-    <main class="content">
+    <!-- Tablas: Pedidos recientes + Productos -->
+    <div class="tables-grid">
 
-      <!-- WELCOME -->
-      <div class="welcome-section">
-        <p class="welcome-eyebrow">✦ Panel de control</p>
-        <h2 class="welcome-heading">{greeting}, <em>{firstName}</em></h2>
-        <p class="welcome-sub">Aquí tienes un resumen de la actividad de hoy en Panadería Milagro.</p>
-      </div>
-
-      <div class="ornamental-divider"><span>✦</span></div>
-
-      <!-- ROLE BANNER -->
-      <div class="role-banner">
-        <div class="banner-text">
-          <h3>
-            {role === 'admin' ? 'Acceso completo de administrador' :
-             role === 'empleado' ? 'Panel de empleado activo' :
-             'Bienvenido a tu cuenta'}
-          </h3>
-          <p>
-            {role === 'admin' ? 'Tienes control total sobre todos los módulos del sistema.' :
-             role === 'empleado' ? 'Gestiona pedidos, inventario y entregas.' :
-             'Consulta tus pedidos y el catálogo de productos.'}
-          </p>
+      <!-- Pedidos recientes -->
+      <div class="table-card">
+        <div class="table-head">
+          <span class="table-title">Pedidos recientes</span>
+          <a href="/dashboard/orders" class="table-link">Ver todos →</a>
         </div>
-        <div class="banner-badge">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          {roleLabel}
-        </div>
-      </div>
-
-      <!-- STATS -->
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-icon gold">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
-            </svg>
-          </div>
-          <div class="stat-value">{ordersCount ?? 0}</div>
-          <div class="stat-label">Pedidos totales</div>
-          <div class="stat-change">
-            <span class="up">↑ activos</span> en el sistema
-          </div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon brown">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
-            </svg>
-          </div>
-          <div class="stat-value">{productsCount ?? 0}</div>
-          <div class="stat-label">Productos activos</div>
-          <div class="stat-change">En catálogo disponible</div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon warm">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"/>
-              <polyline points="12 6 12 12 16 14"/>
-            </svg>
-          </div>
-          <div class="stat-value">{pendingCount ?? 0}</div>
-          <div class="stat-label">Pedidos pendientes</div>
-          <div class="stat-change">
-            <span class="down">Requieren</span> atención
-          </div>
-        </div>
-
-        <div class="stat-card">
-          <div class="stat-icon accent">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/>
-            </svg>
-          </div>
-          <div class="stat-value" id="today-date">—</div>
-          <div class="stat-label">Entregas hoy</div>
-          <div class="stat-change">Consulta el módulo</div>
-        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Cliente</th>
+              <th>Items</th>
+              <th>Total</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recentOrders && recentOrders.length > 0 ? recentOrders.map((o: any) => {
+              const items = o.order_items ?? [];
+              const firstItem = items[0]?.products?.name ?? '—';
+              const itemSummary = items.length > 1 ? firstItem + ' +' + (items.length - 1) : firstItem;
+              const customer = (o.profiles as any)?.full_name ?? 'Cliente';
+              const color = STATUS_COLOR[o.status] ?? '#6B7280';
+              const bg    = STATUS_BG[o.status]    ?? '#F3F4F6';
+              const label = STATUS_LABEL[o.status]  ?? o.status;
+              return (
+                <tr>
+                  <td><span class="order-id">#{shortId(o.id)}</span></td>
+                  <td><span class="customer-name">{customer.split(' ')[0]}</span></td>
+                  <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{itemSummary}</td>
+                  <td><span class="amount">{fmtCurrency(o.total ?? 0)}</span></td>
+                  <td>
+                    <span class="badge" style={'background:' + bg + ';color:' + color}>
+                      <span class="dot" style={'background:' + color}></span>
+                      {label}
+                    </span>
+                  </td>
+                </tr>
+              );
+            }) : (
+              <tr class="empty-row"><td colspan="5">Sin pedidos todavía</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
-      <!-- CONTENT GRID -->
-      <div class="content-grid">
-
-        <!-- QUICK ACTIONS -->
-        <div class="panel">
-          <div class="panel-header">
-            <span class="panel-title">Acciones rápidas</span>
-          </div>
-          <div class="panel-body">
-            <div class="quick-actions">
-              <a href="/dashboard/orders/new" class="qa-btn">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
-                  <path d="M12 5v14M5 12h14"/>
-                </svg>
-                Nuevo pedido
-              </a>
-              <a href="/dashboard/products" class="qa-btn">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
-                  <path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
-                </svg>
-                Ver productos
-              </a>
-              <a href="/dashboard/inventory" class="qa-btn">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
-                  <path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
-                </svg>
-                Inventario
-              </a>
-              <a href="/dashboard/deliveries" class="qa-btn">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
-                  <path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/>
-                </svg>
-                Entregas
-              </a>
-            </div>
-          </div>
+      <!-- Productos -->
+      <div class="table-card">
+        <div class="table-head">
+          <span class="table-title">Catálogo de productos</span>
+          <a href="/dashboard/products" class="table-link">Gestionar →</a>
         </div>
-
-        <!-- RECENT ORDERS PLACEHOLDER -->
-        <div class="panel">
-          <div class="panel-header">
-            <span class="panel-title">Pedidos recientes</span>
-            <a href="/dashboard/orders" class="panel-action">Ver todos →</a>
-          </div>
-          <div class="panel-body">
-            <ul class="order-list">
-              <li class="order-item">
-                <span class="order-dot dot-pending"></span>
-                <div class="order-desc">
-                  <strong>Pedido #001</strong>
-                  Pan artesanal × 3
-                </div>
-                <div>
-                  <div class="order-amount">$120.00</div>
-                  <div class="order-time">Hoy</div>
-                </div>
-              </li>
-              <li class="order-item">
-                <span class="order-dot dot-completed"></span>
-                <div class="order-desc">
-                  <strong>Pedido #002</strong>
-                  Croissants × 6
-                </div>
-                <div>
-                  <div class="order-amount">$84.00</div>
-                  <div class="order-time">Ayer</div>
-                </div>
-              </li>
-              <li class="order-item">
-                <span class="order-dot dot-completed"></span>
-                <div class="order-desc">
-                  <strong>Pedido #003</strong>
-                  Pastel de cumpleaños
-                </div>
-                <div>
-                  <div class="order-amount">$350.00</div>
-                  <div class="order-time">Ayer</div>
-                </div>
-              </li>
-              <li class="order-item">
-                <span class="order-dot dot-cancelled"></span>
-                <div class="order-desc">
-                  <strong>Pedido #004</strong>
-                  Baguettes × 4
-                </div>
-                <div>
-                  <div class="order-amount">$96.00</div>
-                  <div class="order-time">Lunes</div>
-                </div>
-              </li>
-            </ul>
-            <p style="font-size:0.72rem;color:var(--texto-suave);margin-top:0.75rem;font-style:italic;">
-              * Datos de ejemplo — conecta con la API de Supabase
-            </p>
-          </div>
-        </div>
-
+        <table>
+          <thead>
+            <tr>
+              <th></th>
+              <th>Producto</th>
+              <th>Categoría</th>
+              <th>Precio</th>
+              <th>Disponible</th>
+            </tr>
+          </thead>
+          <tbody>
+            {products && products.length > 0 ? products.slice(0, 8).map((p: any) => (
+              <tr>
+                <td style="width:50px;padding-right:0">
+                  {p.image_url
+                    ? <img class="prod-img" src={p.image_url} alt={p.name}/>
+                    : <div class="prod-img-placeholder">🍞</div>
+                  }
+                </td>
+                <td><div class="prod-name">{p.name}</div></td>
+                <td><div class="prod-cat">{(p.categories as any)?.name ?? '—'}</div></td>
+                <td><span class="amount">{fmtCurrency(p.price)}</span></td>
+                <td>
+                  <span class="avail-dot" style={'background:' + (p.is_available ? '#15803D' : '#B91C1C')}></span>
+                  {' '}{p.is_available ? 'Sí' : 'No'}
+                </td>
+              </tr>
+            )) : (
+              <tr class="empty-row"><td colspan="5">Sin productos registrados</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
-    </main>
+      <!-- Entregas activas -->
+      <div class="table-card full">
+        <div class="table-head">
+          <span class="table-title">Entregas activas</span>
+          <a href="/dashboard/deliveries" class="table-link">Ver todas →</a>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Pedido</th>
+              <th>Cliente</th>
+              <th>Dirección</th>
+              <th>Repartidor</th>
+              <th>Total</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {deliveries && deliveries.length > 0 ? deliveries.map((d: any) => {
+              const order   = d.orders as any;
+              const customer = order?.profiles?.full_name ?? '—';
+              const color = DELIVERY_COLOR[d.status] ?? '#6B7280';
+              const bg    = DELIVERY_BG[d.status]    ?? '#F3F4F6';
+              const label = d.status === 'en_camino' ? 'En camino' : d.status === 'asignado' ? 'Asignado' : 'Entregado';
+              return (
+                <tr>
+                  <td><span class="order-id">#{order ? shortId(order.id) : '—'}</span></td>
+                  <td><span class="customer-name">{customer}</span></td>
+                  <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{d.address ?? '—'}</td>
+                  <td>{d.driver_name ?? <span style="color:var(--texto-s);font-style:italic">Sin asignar</span>}</td>
+                  <td><span class="amount">{fmtCurrency(order?.total ?? 0)}</span></td>
+                  <td>
+                    <span class="badge" style={'background:' + bg + ';color:' + color}>
+                      <span class="dot" style={'background:' + color}></span>
+                      {label}
+                    </span>
+                  </td>
+                </tr>
+              );
+            }) : (
+              <tr class="empty-row"><td colspan="6">Sin entregas activas</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+    </div>
   </div>
 </div>
 
+<!-- Toast -->
+<div class="toast" id="toast">
+  <svg id="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></svg>
+  <span id="toast-msg"></span>
+</div>
+
 <script>
-  // Date display
-  const topDate = document.querySelector('.date-display');
-  if (topDate) {
-    const d = new Date();
-    topDate.textContent = d.toLocaleDateString('es-MX', {
-      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-    });
-  }
+function doLogout() {
+  document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
+  document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+  window.location.href = '/auth/login';
+}
 
-  // Logout — usa el cliente de Supabase del lado cliente
-  document.getElementById('logout-btn')?.addEventListener('click', async () => {
-    try {
-      // Borra la cookie manualmente y redirige
-      // El middleware detectará la ausencia del token
-      document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
-      document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
-      window.location.href = '/auth/login';
-    } catch (e) {
-      console.error('Error al cerrar sesión:', e);
-      window.location.href = '/auth/login';
-    }
-  });
+function showToast(msg, type = 'success') {
+  const t = document.getElementById('toast');
+  const m = document.getElementById('toast-msg');
+  const i = document.getElementById('toast-icon');
+  m.textContent = msg;
+  t.className = 'toast ' + type + ' show';
+  i.innerHTML = type === 'success'
+    ? '<polyline points="20 6 9 17 4 12"/>'
+    : '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>';
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 3500);
+}
 </script>
-
 </body>
 </html>

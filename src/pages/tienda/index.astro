@@ -59,11 +59,10 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
     html,body { min-height:100vh; font-family:'Jost',sans-serif; background:var(--crema); color:var(--texto); -webkit-font-smoothing:antialiased; }
 
     /* NAV */
-    .nav { background:var(--cafe); position:sticky; top:0; z-index:100; }
+    .nav { background:var(--cafe); position:sticky; top:0; z-index:100; isolation:auto; }
     .nav-inner { max-width:1200px; margin:0 auto; padding:0 1.5rem; height:64px; display:flex; align-items:center; justify-content:space-between; }
     .nav-brand { display:flex; align-items:center; gap:0.75rem; text-decoration:none; }
-    .nav-logo { width:36px; height:36px; background:linear-gradient(135deg,var(--dorado),var(--dorado-claro)); border-radius:10px; display:flex; align-items:center; justify-content:center; }
-    .nav-logo svg { width:18px; height:18px; color:var(--cafe); }
+    .nav-logo { width:36px; height:36px; background:linear-gradient(135deg,var(--dorado),var(--dorado-claro)); border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1.1rem; }
     .nav-title { font-family:'Cormorant Garamond',serif; font-size:1.2rem; font-weight:600; color:var(--crema); }
     .nav-links { display:flex; align-items:center; gap:0.25rem; }
     .nav-link { display:flex; align-items:center; gap:0.4rem; padding:0.5rem 0.85rem; border-radius:8px; color:rgba(253,246,236,0.65); text-decoration:none; font-size:0.85rem; transition:all var(--t); }
@@ -73,7 +72,7 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
     .cart-btn { position:relative; width:40px; height:40px; border-radius:10px; background:rgba(201,151,58,0.15); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--dorado-claro); transition:all var(--t); }
     .cart-btn:hover { background:rgba(201,151,58,0.25); }
     .cart-btn svg { width:18px; height:18px; }
-    .cart-badge { position:absolute; top:-4px; right:-4px; width:18px; height:18px; background:var(--dorado); border-radius:50%; font-size:0.6rem; font-weight:700; color:var(--cafe); display:flex; align-items:center; justify-content:center; display:none; }
+    .cart-badge { position:absolute; top:-4px; right:-4px; width:18px; height:18px; background:var(--dorado); border-radius:50%; font-size:0.6rem; font-weight:700; color:var(--cafe); display:none; align-items:center; justify-content:center; }
     .cart-badge.show { display:flex; }
     .nav-user { font-size:0.8rem; color:rgba(253,246,236,0.65); }
     .nav-user strong { color:var(--dorado-claro); }
@@ -90,8 +89,6 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
     .hero-cta { display:inline-flex; align-items:center; gap:0.5rem; padding:0.8rem 1.75rem; background:var(--dorado); color:var(--cafe); border:none; border-radius:12px; font-family:'Jost',sans-serif; font-size:0.9rem; font-weight:600; cursor:pointer; transition:all var(--t); text-decoration:none; }
     .hero-cta:hover { background:var(--dorado-claro); transform:translateY(-2px); box-shadow:0 8px 24px rgba(201,151,58,0.4); }
 
-    .alert-bar { background:rgba(201,151,58,0.12); border-bottom:1px solid rgba(201,151,58,0.2); padding:0.65rem 1.5rem; text-align:center; font-size:0.85rem; color:#8B6914; }
-
     /* MAIN */
     .main { max-width:1200px; margin:0 auto; padding:2.5rem 1.5rem; }
     .section-title { font-family:'Cormorant Garamond',serif; font-size:1.75rem; font-weight:500; color:var(--cafe); margin-bottom:0.25rem; }
@@ -107,74 +104,164 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
     .search-inp { padding:0.45rem 0.75rem 0.45rem 2.2rem; border:1px solid var(--crema-b); border-radius:20px; background:white; font-family:'Jost',sans-serif; font-size:0.82rem; color:var(--texto); outline:none; transition:all var(--t); width:200px; }
     .search-inp:focus { border-color:var(--dorado); box-shadow:0 0 0 3px rgba(201,151,58,0.1); }
 
-    /* PRODUCTS GRID */
+    /* ── PRODUCT CARD ── */
     .products-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px,1fr)); gap:1.5rem; }
-    .product-card { background:white; border:1px solid var(--crema-b); border-radius:16px; overflow:hidden; transition:all var(--t); }
+    .product-card { background:white; border:1px solid var(--crema-b); border-radius:16px; overflow:hidden; transition:all var(--t); display:flex; flex-direction:column; }
     .product-card:hover { transform:translateY(-4px); box-shadow:0 12px 40px rgba(44,24,16,0.1); border-color:var(--dorado); }
-    .product-img { height:180px; background:var(--crema-o); overflow:hidden; position:relative; }
+    .product-img { position:relative; height:180px; background:var(--crema-o); overflow:hidden; position:relative; flex-shrink:0; }
     .product-img img { width:100%; height:100%; object-fit:cover; transition:transform 0.4s ease; }
     .product-card:hover .product-img img { transform:scale(1.05); }
     .product-img-placeholder { width:100%; height:100%; display:flex; align-items:center; justify-content:center; }
     .product-img-placeholder svg { width:48px; height:48px; color:var(--crema-b); }
     .product-cat-tag { position:absolute; top:0.75rem; left:0.75rem; background:rgba(44,24,16,0.75); backdrop-filter:blur(4px); color:var(--dorado-claro); font-size:0.62rem; letter-spacing:0.12em; text-transform:uppercase; padding:0.25rem 0.6rem; border-radius:20px; }
-    .product-body { padding:1.1rem 1.25rem 1.25rem; }
-    .product-name { font-family:'Cormorant Garamond',serif; font-size:1.15rem; font-weight:600; color:var(--cafe); margin-bottom:0.25rem; }
-    .product-desc { font-size:0.78rem; color:var(--texto-s); line-height:1.5; margin-bottom:0.85rem; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-    .product-footer { display:flex; align-items:center; justify-content:space-between; }
-    .product-price { font-family:'Cormorant Garamond',serif; font-size:1.35rem; font-weight:600; color:var(--cafe); }
-    .add-btn { width:36px; height:36px; border-radius:10px; background:var(--cafe); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--dorado-claro); transition:all var(--t); }
+
+    .product-body { padding:1.1rem 1.25rem 1.25rem; display:flex; flex-direction:column; flex:1; }
+    .product-name { font-family:'Cormorant Garamond',serif; font-size:1.15rem; font-weight:600; color:var(--cafe); margin-bottom:0.2rem; line-height:1.3; }
+    .product-desc { font-size:0.78rem; color:var(--texto-s); line-height:1.5; margin-bottom:0.75rem; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; flex:1; }
+
+    /* ── PRECIO EN CARD — rediseñado ── */
+    .product-footer { display:flex; align-items:center; justify-content:space-between; margin-top:auto; gap:0.5rem; }
+    .product-price {
+      /* Jost en lugar de Cormorant para precio — más legible, moderno */
+      font-family: 'Jost', sans-serif;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--cafe);
+      letter-spacing: -0.01em;
+      /* etiqueta de precio con fondo suave */
+      background: var(--crema-o);
+      border: 1px solid var(--crema-b);
+      padding: 0.3rem 0.7rem;
+      border-radius: 8px;
+      line-height: 1;
+    }
+    .product-price .currency { font-size: 0.75rem; font-weight: 500; color: var(--texto-s); vertical-align: super; margin-right: 1px; }
+
+    .add-btn { width:38px; height:38px; border-radius:10px; background:var(--cafe); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--dorado-claro); transition:all var(--t); flex-shrink:0; }
     .add-btn:hover { background:var(--cafe-medio); transform:scale(1.08); }
     .add-btn svg { width:16px; height:16px; }
     .no-products { text-align:center; padding:4rem 2rem; color:var(--texto-s); grid-column:1/-1; }
 
-    /* CART SIDEBAR */
+    /* ── CART SIDEBAR ── */
     .cart-overlay { position:fixed; inset:0; background:rgba(28,14,8,0.5); z-index:200; opacity:0; pointer-events:none; transition:opacity var(--t); }
     .cart-overlay.open { opacity:1; pointer-events:all; }
     .cart-panel { position:fixed; top:0; right:0; bottom:0; width:100%; max-width:420px; background:var(--crema); box-shadow:-8px 0 40px rgba(28,14,8,0.2); display:flex; flex-direction:column; z-index:201; transform:translateX(100%); transition:transform var(--t); }
     .cart-overlay.open .cart-panel { transform:translateX(0); }
-    .cart-header { padding:1.5rem; border-bottom:1px solid var(--crema-b); display:flex; align-items:center; justify-content:space-between; }
+    .cart-header { padding:1.25rem 1.5rem; border-bottom:1px solid var(--crema-b); display:flex; align-items:center; justify-content:space-between; }
     .cart-title { font-family:'Cormorant Garamond',serif; font-size:1.4rem; font-weight:600; color:var(--cafe); }
     .cart-close { width:34px; height:34px; border-radius:50%; border:1px solid var(--crema-b); background:transparent; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--texto-s); transition:all var(--t); }
     .cart-close:hover { background:var(--crema-o); }
     .cart-close svg { width:14px; height:14px; }
-    .cart-items { flex:1; overflow-y:auto; padding:1rem 1.5rem; }
-    .cart-empty { text-align:center; padding:3rem 1rem; color:var(--texto-s); }
-    .cart-empty svg { width:48px; height:48px; color:var(--crema-b); margin-bottom:1rem; }
-    .cart-item { display:flex; gap:0.75rem; padding:0.85rem 0; border-bottom:1px solid var(--crema-b); }
-    .cart-item-img { width:52px; height:52px; border-radius:8px; background:var(--crema-o); overflow:hidden; flex-shrink:0; }
-    .cart-item-img img { width:100%; height:100%; object-fit:cover; }
-    .cart-item-info { flex:1; }
-    .cart-item-name { font-weight:500; font-size:0.875rem; color:var(--cafe); margin-bottom:0.2rem; }
-    .cart-item-price { font-size:0.78rem; color:var(--texto-s); }
-    .cart-item-controls { display:flex; align-items:center; gap:0.4rem; margin-top:0.4rem; }
-    .qty-btn { width:24px; height:24px; border-radius:6px; border:1px solid var(--crema-b); background:white; cursor:pointer; font-size:0.9rem; display:flex; align-items:center; justify-content:center; color:var(--texto-m); transition:all var(--t); }
-    .qty-btn:hover { border-color:var(--dorado); color:var(--dorado); }
-    .qty-val { font-size:0.85rem; font-weight:500; min-width:1.5rem; text-align:center; }
-    .cart-item-sub { font-family:'Cormorant Garamond',serif; font-size:1.1rem; font-weight:600; color:var(--cafe); align-self:center; }
-    .remove-btn { width:24px; height:24px; border-radius:6px; border:1px solid var(--crema-b); background:transparent; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--texto-s); transition:all var(--t); margin-left:auto; align-self:flex-start; margin-top:0.2rem; }
-    .remove-btn:hover { background:#FEE; color:#9A3A3A; border-color:rgba(176,80,80,0.3); }
-    .remove-btn svg { width:11px; height:11px; }
-    .cart-footer { padding:1.25rem 1.5rem; border-top:1px solid var(--crema-b); background:white; }
-    .cart-total-row { display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; }
-    .cart-total-label { font-size:0.85rem; color:var(--texto-s); }
-    .cart-total-val { font-family:'Cormorant Garamond',serif; font-size:1.75rem; font-weight:600; color:var(--cafe); }
+
+    /* ── Items del carrito ── */
+    .cart-items { flex:1; overflow-y:auto; padding:0.75rem 1rem; display:flex; flex-direction:column; gap:0.6rem; }
+    .cart-empty { text-align:center; padding:2rem 1rem; color:var(--texto-s); }
+    .cart-empty svg { width:52px; height:52px; color:var(--crema-b); margin-bottom:0.75rem; }
+    .cart-empty p { font-size:0.85rem; }
+
+    /* ── Fila de producto: imagen cuadrada + info clara ── */
+    .cart-item {
+      display: grid;
+      grid-template-columns: 72px 1fr auto;
+      align-items: center;
+      gap: 0.75rem;
+      background: white;
+      border: 1px solid var(--crema-b);
+      border-radius: 14px;
+      padding: 0.65rem 0.75rem;
+      transition: box-shadow 0.15s;
+    }
+    .cart-item:hover { box-shadow: 0 3px 12px rgba(44,24,16,0.08); }
+
+    /* Imagen cuadrada redondeada */
+    .cart-item-thumb { width:72px; height:72px; border-radius:10px; overflow:hidden; background:var(--crema-o); flex-shrink:0; }
+    .cart-item-thumb img { width:72px; height:72px; object-fit:cover; display:block; }
+    .cart-item-thumb-ph { width:72px; height:72px; display:flex; align-items:center; justify-content:center; font-size:1.8rem; background:var(--crema-o); border-radius:10px; }
+
+    /* Columna central: nombre + precio unitario + controles qty */
+    .cart-item-info { display:flex; flex-direction:column; gap:0.3rem; min-width:0; }
+    .cart-item-name { font-weight:700; font-size:0.875rem; color:var(--cafe); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .cart-item-unit { font-size:0.72rem; color:var(--texto-s); }
+
+    /* Controles qty: grandes, fáciles de tocar */
+    .cart-item-controls { display:inline-flex; align-items:center; gap:0; background:var(--crema-o); border:1.5px solid var(--crema-b); border-radius:10px; overflow:hidden; width:fit-content; margin-top:0.15rem; }
+    .qty-btn { width:32px; height:32px; border:none; background:transparent; cursor:pointer; font-size:1.1rem; font-weight:600; display:flex; align-items:center; justify-content:center; color:var(--cafe); transition:background var(--t); user-select:none; }
+    .qty-btn:hover { background:var(--dorado); color:white; }
+    .qty-val { font-size:0.9rem; font-weight:700; min-width:1.8rem; text-align:center; color:var(--cafe); }
+
+    /* Columna derecha: precio total + eliminar */
+    .cart-item-right { display:flex; flex-direction:column; align-items:flex-end; gap:0.5rem; flex-shrink:0; }
+    .cart-item-sub { font-family:'Jost',sans-serif; font-size:1rem; font-weight:800; color:var(--cafe); white-space:nowrap; }
+
+    /* Botón eliminar — texto claro "Quitar" */
+    .remove-btn { display:inline-flex; align-items:center; gap:0.25rem; padding:0.2rem 0.5rem; border-radius:6px; border:1px solid var(--crema-b); background:transparent; cursor:pointer; color:var(--texto-s); font-size:0.68rem; font-family:'Jost',sans-serif; font-weight:500; transition:all var(--t); white-space:nowrap; }
+    .remove-btn:hover { background:#FEF2F2; color:#9A3A3A; border-color:rgba(176,80,80,0.3); }
+    .remove-btn svg { width:10px; height:10px; }
+
+    /* ── Footer carrito ── */
+    .cart-footer { padding:1.1rem 1.25rem 1.25rem; border-top:1px solid var(--crema-b); background:white; }
+    .cart-total-row { display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; padding:0.75rem 1rem; background:var(--crema-o); border:1px solid var(--crema-b); border-radius:10px; }
+    .cart-total-label { font-size:0.8rem; font-weight:600; text-transform:uppercase; letter-spacing:0.08em; color:var(--texto-s); }
+    /* ── TOTAL — el cambio más importante ── */
+    .cart-total-val {
+      font-family: 'Jost', sans-serif;   /* fuente sin serif, clara */
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--cafe);
+      letter-spacing: -0.02em;
+    }
+    .cart-total-val .total-currency { font-size: 0.9rem; font-weight: 500; color: var(--texto-s); vertical-align: super; margin-right: 2px; }
+
     .delivery-select-wrap { margin-bottom:0.75rem; }
-    .delivery-label { font-size:0.72rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--texto-m); font-weight:500; margin-bottom:0.35rem; }
-    .delivery-select { width:100%; padding:0.6rem 0.8rem; border:1px solid var(--crema-b); border-radius:9px; background:var(--crema); font-family:'Jost',sans-serif; font-size:0.875rem; color:var(--texto); }
+    .delivery-label { font-size:0.7rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--texto-m); font-weight:600; margin-bottom:0.35rem; }
+    .delivery-select { width:100%; padding:0.6rem 0.8rem; border:1px solid var(--crema-b); border-radius:9px; background:var(--crema); font-family:'Jost',sans-serif; font-size:0.875rem; color:var(--texto); transition:border-color var(--t); }
     .delivery-select:focus { outline:none; border-color:var(--dorado); }
-    .address-input { width:100%; padding:0.6rem 0.8rem; border:1px solid var(--crema-b); border-radius:9px; background:var(--crema); font-family:'Jost',sans-serif; font-size:0.875rem; color:var(--texto); margin-bottom:0.75rem; display:none; }
-    .address-input:focus { outline:none; border-color:var(--dorado); }
-    .notes-input { width:100%; padding:0.6rem 0.8rem; border:1px solid var(--crema-b); border-radius:9px; background:var(--crema); font-family:'Jost',sans-serif; font-size:0.875rem; color:var(--texto); resize:none; height:60px; margin-bottom:0.75rem; }
+    .address-input { width:100%; padding:0.65rem 0.8rem; border:1px solid var(--crema-b); border-radius:9px; background:var(--crema); font-family:'Jost',sans-serif; font-size:0.875rem; color:var(--texto); margin-bottom:0.75rem; display:none; transition:border-color var(--t); resize:none; height:80px; line-height:1.5; }
+    .address-input:focus { outline:none; border-color:var(--dorado); box-shadow:0 0 0 3px rgba(201,151,58,0.1); }
+    .notes-input { width:100%; padding:0.6rem 0.8rem; border:1px solid var(--crema-b); border-radius:9px; background:var(--crema); font-family:'Jost',sans-serif; font-size:0.875rem; color:var(--texto); resize:none; height:60px; margin-bottom:0.75rem; transition:border-color var(--t); }
     .notes-input:focus { outline:none; border-color:var(--dorado); }
     .checkout-btn { width:100%; padding:0.85rem; background:var(--cafe); color:var(--dorado-claro); border:none; border-radius:12px; font-family:'Jost',sans-serif; font-size:0.9rem; font-weight:600; cursor:pointer; transition:all var(--t); display:flex; align-items:center; justify-content:center; gap:0.5rem; }
     .checkout-btn:hover { background:var(--cafe-medio); }
-    .checkout-btn:disabled { opacity:0.5; cursor:not-allowed; }
+    .checkout-btn:disabled { opacity:0.45; cursor:not-allowed; }
     .checkout-btn svg { width:16px; height:16px; }
 
     /* TOAST */
     .toast { position:fixed; bottom:2rem; right:2rem; background:var(--cafe); color:var(--crema); padding:0.85rem 1.25rem; border-radius:12px; font-size:0.85rem; box-shadow:0 8px 32px rgba(28,14,8,0.25); display:flex; align-items:center; gap:0.6rem; z-index:500; transform:translateY(8px); opacity:0; transition:all var(--t); pointer-events:none; }
     .toast.show { transform:translateY(0); opacity:1; }
     .toast svg { width:16px; height:16px; color:var(--dorado); }
+
+    /* ── MODAL NUTRICIONAL ── */
+    .nutri-overlay { position:fixed; inset:0; background:rgba(44,24,16,0.75); z-index:999; display:flex; align-items:center; justify-content:center; padding:1rem; opacity:0; pointer-events:none; transition:opacity 0.2s; }
+    .nutri-overlay.show { opacity:1; pointer-events:all; }
+    .nutri-panel { background:#FFFDF8; border-radius:20px; width:100%; max-width:400px; overflow:hidden; transform:translateY(16px) scale(0.97); transition:transform 0.22s cubic-bezier(0.4,0,0.2,1); box-shadow:0 20px 60px rgba(44,24,16,0.35); position:relative; z-index:1000; }
+    .nutri-overlay.show .nutri-panel { transform:translateY(0) scale(1); }
+    .nutri-header { padding:1.1rem 1.4rem 1rem; border-bottom:1px solid var(--crema-o); display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+    .nutri-title { font-family:'Cormorant Garamond',serif; font-size:1.1rem; font-weight:700; color:var(--cafe); }
+    .nutri-product-name { font-size:0.75rem; color:var(--texto-s); margin-top:0.1rem; }
+    .nutri-close { width:28px; height:28px; border-radius:8px; background:var(--crema-o); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--texto-m); flex-shrink:0; transition:background 0.2s; }
+    .nutri-close:hover { background:var(--crema-b); }
+    .nutri-close svg { width:14px; height:14px; }
+    .nutri-body { padding:1.25rem 1.4rem; }
+    /* Loading */
+    .nutri-loading { display:flex; flex-direction:column; align-items:center; gap:0.75rem; padding:1.5rem 0; }
+    .nutri-spinner { width:28px; height:28px; border:2.5px solid var(--crema-b); border-top-color:var(--dorado); border-radius:50%; animation:spin 0.7s linear infinite; }
+    .nutri-loading-text { font-size:0.8rem; color:var(--texto-s); }
+    /* Tabla */
+    .nutri-serving { font-size:0.72rem; color:var(--texto-s); margin-bottom:0.85rem; }
+    .nutri-table { width:100%; border-collapse:collapse; }
+    .nutri-table tr { border-bottom:1px solid var(--crema-o); }
+    .nutri-table tr:last-child { border-bottom:none; }
+    .nutri-table td { padding:0.5rem 0; font-size:0.82rem; }
+    .nutri-table td:first-child { color:var(--texto-m); font-weight:500; display:flex; align-items:center; gap:0.4rem; }
+    .nutri-table td:last-child { text-align:right; font-weight:600; color:var(--cafe); font-family:'Jost',sans-serif; }
+    .nutri-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+    .nutri-disclaimer { font-size:0.68rem; color:var(--texto-s); margin-top:1rem; font-style:italic; line-height:1.5; }
+    /* Botón en card */
+    .nutri-chip { display:inline-flex; align-items:center; gap:0.3rem; padding:0.22rem 0.6rem; background:var(--dorado-pale); border:1px solid var(--crema-b); border-radius:99px; font-size:0.7rem; font-weight:500; color:var(--texto-m); cursor:pointer; transition:all 0.18s; margin-bottom:0.6rem; width:fit-content; }
+    .nutri-chip:hover { background:var(--crema-b); color:var(--cafe); }
+    .nutri-chip svg { width:11px; height:11px; color:var(--dorado); flex-shrink:0; }
+    .nutri-btn { position:absolute; top:0.5rem; right:0.5rem; width:28px; height:28px; border-radius:8px; background:rgba(253,246,236,0.92); border:1px solid rgba(232,213,188,0.7); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:0.85rem; transition:all 0.18s; backdrop-filter:blur(4px); z-index:2; }
+    .nutri-btn:hover { background:var(--crema-o); transform:scale(1.1); }
   </style>
 </head>
 <body>
@@ -182,18 +269,24 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
 <nav class="nav">
   <div class="nav-inner">
     <a href="/tienda" class="nav-brand">
-      <div class="nav-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4" stroke-linecap="round"/><circle cx="12" cy="14" r="2" fill="currentColor" stroke="none"/></svg></div>
+      <div class="nav-logo">🥐</div>
       <span class="nav-title">Panadería Milagro</span>
     </a>
     <div class="nav-links">
-      <a href="/tienda" class="nav-link active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Inicio</a>
+      <a href="/tienda" class="nav-link active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Inicio
+      </a>
       <a href="/tienda/pedidos" class="nav-link">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
         Mis pedidos
         {pendientes > 0 && <span style="background:var(--dorado);color:var(--cafe);font-size:0.62rem;font-weight:700;padding:0.1rem 0.45rem;border-radius:10px">{pendientes}</span>}
       </a>
-      <a href="/tienda/entregas" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas</a>
-      <a href="/tienda/perfil" class="nav-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Perfil</a>
+      <a href="/tienda/entregas" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas
+      </a>
+      <a href="/tienda/perfil" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Perfil
+      </a>
     </div>
     <div class="nav-right">
       <button class="cart-btn" id="cart-toggle">
@@ -208,7 +301,8 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
 
 {pendientes > 0 && (
   <div style="background:rgba(201,151,58,0.1);border-bottom:1px solid rgba(201,151,58,0.2);padding:0.65rem 1.5rem;text-align:center;font-size:0.85rem;color:#8B6914">
-    🕐 Tienes <strong>{pendientes}</strong> pedido{pendientes > 1 ? 's' : ''} en proceso — <a href="/tienda/pedidos" style="color:var(--dorado);font-weight:600;text-decoration:none">Ver estado →</a>
+    🕐 Tienes <strong>{pendientes}</strong> pedido{pendientes > 1 ? 's' : ''} en proceso —
+    <a href="/tienda/pedidos" style="color:var(--dorado);font-weight:600;text-decoration:none">Ver estado →</a>
   </div>
 )}
 
@@ -255,12 +349,16 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
             : <div class="product-img-placeholder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4" stroke-linecap="round"/><circle cx="12" cy="14" r="2" fill="currentColor" stroke="none"/></svg></div>
           }
           {p.categories?.name && <span class="product-cat-tag">{p.categories.name}</span>}
+          <button class="nutri-btn" title="Ver información nutricional" onclick={"openNutri('" + p.id + "', '" + p.name.replace("'", "\'") + "')"}>🌿</button>
         </div>
         <div class="product-body">
           <div class="product-name">{p.name}</div>
           {p.description && <div class="product-desc">{p.description}</div>}
+          <button class="nutri-chip" onclick={"openNutri('" + p.id + "', '" + p.name.replace("'", "\'") + "')"}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2a10 10 0 100 20A10 10 0 0012 2z"/><path d="M12 8v4l3 3"/></svg>Ver info nutricional</button>
           <div class="product-footer">
-            <span class="product-price">${Number(p.price).toFixed(2)}</span>
+            <span class="product-price">
+              <span class="currency">$</span>{Number(p.price).toFixed(2)}
+            </span>
             <button class="add-btn btn-add-to-cart" title="Agregar al carrito">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             </button>
@@ -276,18 +374,24 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
   <div class="cart-panel">
     <div class="cart-header">
       <span class="cart-title">Tu carrito</span>
-      <button class="cart-close" id="cart-close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      <button class="cart-close" id="cart-close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
     </div>
+
     <div class="cart-items" id="cart-items">
       <div class="cart-empty" id="cart-empty">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>
+        <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>
         <p>Tu carrito está vacío</p>
       </div>
     </div>
+
     <div class="cart-footer">
       <div class="cart-total-row">
         <span class="cart-total-label">Total</span>
-        <span class="cart-total-val" id="cart-total">$0.00</span>
+        <span class="cart-total-val" id="cart-total">
+          <span class="total-currency">$</span>0.00
+        </span>
       </div>
       <div class="delivery-select-wrap">
         <div class="delivery-label">Tipo de entrega</div>
@@ -296,7 +400,7 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
           <option value="delivery">Entrega a domicilio</option>
         </select>
       </div>
-      <input type="text" class="address-input" id="delivery-address" placeholder="Calle, número, colonia..." />
+      <textarea class="address-input" id="delivery-address" placeholder="Escribe tu dirección completa aquí..." rows="3" style="resize:none;height:auto;min-height:70px;"></textarea>
       <textarea class="notes-input" id="order-notes" placeholder="Notas del pedido (opcional)..."></textarea>
       <button class="checkout-btn" id="checkout-btn" disabled>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
@@ -319,13 +423,16 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  // Get current user
   const getCookie = name => document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith(name+'='))?.split('=')[1];
   const token = getCookie('sb-access-token');
   let userId = null;
   if (token) {
     const { data } = await supabase.auth.getUser(token);
     userId = data?.user?.id ?? null;
+  }
+
+  function fmtMoney(n) {
+    return n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   function showToast(msg, isError = false) {
@@ -343,7 +450,7 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
   });
 
   // ── CART STATE ──
-  let cart = []; // [{ id, name, price, image, quantity }]
+  let cart = [];
 
   function cartCount() { return cart.reduce((s, i) => s + i.quantity, 0); }
   function cartTotal() { return cart.reduce((s, i) => s + i.price * i.quantity, 0); }
@@ -357,39 +464,57 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
 
   function renderCartItems() {
     const container = document.getElementById('cart-items');
-    document.getElementById('cart-total').textContent = `$${cartTotal().toFixed(2)}`;
+    const total = cartTotal();
+
+    // Total con formato
+    document.getElementById('cart-total').innerHTML =
+      `<span class="total-currency">$</span>${fmtMoney(total)}`;
     document.getElementById('checkout-btn').disabled = cart.length === 0;
     updateBadge();
 
     if (cart.length === 0) {
-      container.innerHTML = `
-        <div class="cart-empty">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>
-          <p>Tu carrito está vacío</p>
-        </div>`;
+      container.innerHTML =
+        '<div class="cart-empty" style="text-align:center;padding:2rem 1rem;color:#9B7B4A;">' +
+          '<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="#EDD9B0" stroke-width="1.2" style="display:block;margin:0 auto 0.75rem">' +
+            '<path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/>' +
+            '<line x1="3" y1="6" x2="21" y2="6"/>' +
+            '<path d="M16 10a4 4 0 01-8 0"/>' +
+          '</svg>' +
+          '<p style="font-size:0.85rem;">Tu carrito está vacío</p>' +
+        '</div>';
       return;
     }
 
-    container.innerHTML = cart.map((item, i) => `
-      <div class="cart-item">
-        <div class="cart-item-img">
-          ${item.image ? `<img src="${item.image}" alt="${item.name}" />` : `<div style="width:100%;height:100%;background:var(--crema-o);display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#EDD9B0" stroke-width="1.5"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg></div>`}
-        </div>
-        <div class="cart-item-info">
-          <div class="cart-item-name">${item.name}</div>
-          <div class="cart-item-price">$${item.price.toFixed(2)} c/u</div>
-          <div class="cart-item-controls">
-            <button class="qty-btn" onclick="window.cartQty(${i}, -1)">−</button>
-            <span class="qty-val">${item.quantity}</span>
-            <button class="qty-btn" onclick="window.cartQty(${i}, 1)">+</button>
-          </div>
-        </div>
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:0.25rem">
-          <button class="remove-btn" onclick="window.cartRemove(${i})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-          <span class="cart-item-sub">$${(item.price * item.quantity).toFixed(2)}</span>
-        </div>
-      </div>
-    `).join('');
+    container.innerHTML = cart.map((item, i) => {
+      const thumb = item.image
+        ? '<img src="' + item.image + '" alt="' + item.name + '" style="width:70px;height:70px;object-fit:cover;display:block;border-radius:10px;" />'
+        : '<div style="width:70px;height:70px;border-radius:10px;background:#F5E8D0;display:flex;align-items:center;justify-content:center;font-size:1.8rem;flex-shrink:0;">🍞</div>';
+      return (
+        '<div style="display:flex;align-items:center;gap:0.85rem;padding:0.75rem;background:white;border:1px solid #EDD9B0;border-radius:14px;margin-bottom:0.6rem;">' +
+
+          // Imagen
+          '<div style="width:70px;height:70px;border-radius:10px;overflow:hidden;flex-shrink:0;">' + thumb + '</div>' +
+
+          // Info central
+          '<div style="flex:1;min-width:0;">' +
+            '<div style="font-weight:700;font-size:0.9rem;color:#2C1810;margin-bottom:0.15rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + item.name + '</div>' +
+            '<div style="font-size:0.72rem;color:#9B7B4A;margin-bottom:0.45rem;">$' + fmtMoney(item.price) + ' por pieza</div>' +
+            '<div style="display:flex;align-items:center;background:#F5E8D0;border:1.5px solid #EDD9B0;border-radius:10px;overflow:hidden;width:fit-content;">' +
+              '<button onclick="window.cartQty(' + i + ',-1)" style="width:32px;height:32px;border:none;background:transparent;cursor:pointer;font-size:1.1rem;font-weight:700;color:#2C1810;display:flex;align-items:center;justify-content:center;">−</button>' +
+              '<span style="font-size:0.9rem;font-weight:700;min-width:1.8rem;text-align:center;color:#2C1810;">' + item.quantity + '</span>' +
+              '<button onclick="window.cartQty(' + i + ',1)" style="width:32px;height:32px;border:none;background:transparent;cursor:pointer;font-size:1.1rem;font-weight:700;color:#2C1810;display:flex;align-items:center;justify-content:center;">+</button>' +
+            '</div>' +
+          '</div>' +
+
+          // Precio + Quitar
+          '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:0.5rem;flex-shrink:0;">' +
+            '<span style="font-size:1rem;font-weight:800;color:#2C1810;">$' + fmtMoney(item.price * item.quantity) + '</span>' +
+            '<button onclick="window.cartRemove(' + i + ')" style="font-size:0.72rem;font-family:Jost,sans-serif;color:#9B7B4A;background:none;border:1px solid #EDD9B0;border-radius:6px;padding:0.2rem 0.55rem;cursor:pointer;">Quitar</button>' +
+          '</div>' +
+
+        '</div>'
+      );
+    }).join('');
   }
 
   window.cartQty = (i, d) => { cart[i].quantity = Math.max(1, cart[i].quantity + d); renderCartItems(); };
@@ -399,15 +524,14 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
   document.querySelectorAll('.btn-add-to-cart').forEach(btn => {
     btn.addEventListener('click', () => {
       const card = btn.closest('.product-card');
-      const id = card.dataset.id;
-      const name = card.dataset.name;
+      const id    = card.dataset.id;
+      const name  = card.dataset.name;
       const price = parseFloat(card.dataset.price);
       const image = card.dataset.image;
       const existing = cart.find(c => c.id === id);
       if (existing) { existing.quantity++; }
       else { cart.push({ id, name, price, image, quantity: 1 }); }
       renderCartItems();
-      // open cart
       document.getElementById('cart-overlay').classList.add('open');
       showToast(`${name} agregado ✓`);
     });
@@ -436,7 +560,7 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
   document.getElementById('checkout-btn')?.addEventListener('click', async () => {
     if (!userId) { showToast('Sesión expirada, inicia sesión', true); return; }
     if (cart.length === 0) return;
-    const delivery_type = document.getElementById('delivery-type').value;
+    const delivery_type    = document.getElementById('delivery-type').value;
     const delivery_address = document.getElementById('delivery-address').value.trim() || null;
     if (delivery_type === 'delivery' && !delivery_address) {
       showToast('Ingresa la dirección de entrega', true); return;
@@ -446,17 +570,20 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
 
     const btn = document.getElementById('checkout-btn');
     btn.disabled = true;
-    btn.textContent = 'Procesando...';
+    btn.innerHTML = '<div style="width:16px;height:16px;border:2px solid rgba(232,201,122,0.3);border-top-color:var(--dorado-claro);border-radius:50%;animation:spin 0.7s linear infinite"></div> Procesando...';
 
-    // 1. Crear orden
     const { data: order, error: orderErr } = await supabase
       .from('orders')
       .insert({ customer_id: userId, status: 'pendiente', delivery_type, delivery_address, total, notes })
       .select('id').single();
 
-    if (orderErr) { showToast('Error: ' + orderErr.message, true); btn.disabled = false; btn.innerHTML = '✓ Confirmar pedido'; return; }
+    if (orderErr) {
+      showToast('Error: ' + orderErr.message, true);
+      btn.disabled = false;
+      btn.innerHTML = '✓ Confirmar pedido';
+      return;
+    }
 
-    // 2. Insertar items
     const items = cart.map(i => ({ order_id: order.id, product_id: i.id, quantity: i.quantity, unit_price: i.price }));
     const { error: itemsErr } = await supabase.from('order_items').insert(items);
     if (itemsErr) { showToast('Error en productos: ' + itemsErr.message, true); return; }
@@ -484,14 +611,112 @@ const pendientes = myOrders?.filter((o: any) => o.status === 'pendiente' || o.st
     const q = document.getElementById('search-inp').value.toLowerCase();
     document.querySelectorAll('.product-card').forEach(card => {
       const matchCat = !activeCategory || card.dataset.cat === activeCategory;
-      const matchQ = !q || card.dataset.name.toLowerCase().includes(q);
+      const matchQ   = !q || card.dataset.name.toLowerCase().includes(q);
       card.style.display = matchCat && matchQ ? '' : 'none';
     });
   }
 
-  // init
+  // Animación spinner checkout
+  const style = document.createElement('style');
+  style.textContent = '@keyframes spin { to { transform: rotate(360deg); } }';
+  document.head.appendChild(style);
+
   renderCartItems();
 })();
+
+// ── INFO NUTRICIONAL ──────────────────────────────────
+const nutriCache = {};
+// Asegurar que el modal esté directo en body para evitar stacking context de cards
+document.addEventListener('DOMContentLoaded', () => {
+  const overlay = document.getElementById('nutri-overlay');
+  if (overlay && overlay.parentElement !== document.body) {
+    document.body.appendChild(overlay);
+  }
+});
+
+window.openNutri = async function openNutri(productId, productName) {
+  const overlay = document.getElementById('nutri-overlay');
+  const nameEl  = document.getElementById('nutri-product-name');
+  const body    = document.getElementById('nutri-body');
+
+  nameEl.textContent = productName;
+  body.innerHTML = '<div class="nutri-loading"><div class="nutri-spinner"></div><span class="nutri-loading-text">Calculando valores nutricionales…</span></div>';
+  overlay.classList.add('show');
+  document.body.style.overflow = 'hidden';
+
+  // Cache para no repetir llamadas
+  if (nutriCache[productId]) {
+    renderNutri(nutriCache[productId]);
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/nutri', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ productName }),
+    });
+    if (!res.ok) throw new Error('Error del servidor');
+    const nutri = await res.json();
+    if (nutri.error) throw new Error(nutri.error);
+    nutriCache[productId] = nutri;
+    renderNutri(nutri);
+  } catch {
+    body.innerHTML = '<p style="text-align:center;color:var(--texto-s);font-size:0.85rem;padding:1.5rem 0">No se pudo obtener la información nutricional.</p>';
+  }
+}
+
+window.renderNutri = function renderNutri(n) {
+  const body = document.getElementById('nutri-body');
+  const rows = [
+    { label: 'Calorías',      value: n.calorias,      color: '#C9973A', emoji: '🔥' },
+    { label: 'Carbohidratos', value: n.carbohidratos,  color: '#2563EB', emoji: '🍞' },
+    { label: 'Proteínas',     value: n.proteinas,      color: '#15803D', emoji: '💪' },
+    { label: 'Grasas',        value: n.grasas,         color: '#DC2626', emoji: '🧈' },
+    { label: 'Azúcares',      value: n.azucares,       color: '#D97706', emoji: '🍬' },
+    { label: 'Fibra',         value: n.fibra,          color: '#7C3AED', emoji: '🌾' },
+    { label: 'Sodio',         value: n.sodio,          color: '#6B7280', emoji: '🧂' },
+  ];
+  body.innerHTML =
+    '<p class="nutri-serving">Por porción: ' + (n.porcion ?? '100g') + '</p>' +
+    '<table class="nutri-table">' +
+    rows.map(r =>
+      '<tr><td><span class="nutri-dot" style="background:' + r.color + '"></span>' + r.emoji + ' ' + r.label + '</td><td>' + (r.value ?? '—') + '</td></tr>'
+    ).join('') +
+    '</table>' +
+    '<p class="nutri-disclaimer"></p>';
+}
+
+window.closeNutri = function closeNutri(e) {
+  if (e && e.target !== document.getElementById('nutri-overlay')) return;
+  document.getElementById('nutri-overlay').classList.remove('show');
+  document.body.style.overflow = '';
+}
+// Cerrar con Escape
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeNutri(null); });
+
 </script>
+
+<!-- MODAL NUTRICIONAL -->
+<div class="nutri-overlay" id="nutri-overlay" onclick="closeNutri(event)">
+  <div class="nutri-panel" id="nutri-panel">
+    <div class="nutri-header">
+      <div>
+        <div class="nutri-title">Información nutricional</div>
+        <div class="nutri-product-name" id="nutri-product-name"></div>
+      </div>
+      <button class="nutri-close" onclick="closeNutri(null)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="nutri-body" id="nutri-body">
+      <div class="nutri-loading">
+        <div class="nutri-spinner"></div>
+        <span class="nutri-loading-text">Calculando valores nutricionales…</span>
+      </div>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>
