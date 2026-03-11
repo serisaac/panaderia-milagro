@@ -1,8 +1,8 @@
 ---
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL  = 'https://qjxhmgbumghawwdjtvmd.supabase.co';
-const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI';
+const SUPABASE_URL  = import.meta.env.PUBLIC_SUPABASE_URL as string;
+const SUPABASE_ANON = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON);
 
@@ -26,7 +26,6 @@ const [
   { data: products },
   { data: recentOrders },
   { data: deliveries },
-  { data: employees },
 ] = await Promise.all([
   supabase.from('orders').select('*', { count: 'exact', head: true }),
   supabase.from('orders').select('*', { count: 'exact', head: true }).eq('status', 'pendiente'),
@@ -35,11 +34,13 @@ const [
     .select('id, status, delivery_type, total, created_at, profiles!orders_customer_id_fkey(full_name), order_items(quantity, products(name))')
     .order('created_at', { ascending: false })
     .limit(8),
-  supabase.from('deliveries').select('id, status, driver_name, address, orders(id, total, profiles!orders_customer_id_fkey(full_name))').order('id', { ascending: false }).limit(6),
-  supabase.from('profiles').select('id, full_name, role').in('role', ['admin', 'empleado']),
+  supabase.from('deliveries')
+    .select('id, status, driver_name, address, orders(id, total, profiles!orders_customer_id_fkey(full_name))')
+    .order('id', { ascending: false })
+    .limit(6),
 ]);
 
-const activeProducts = products?.filter((p: any) => p.is_available).length ?? 0;
+const activeProducts  = products?.filter((p: any) => p.is_available).length ?? 0;
 const todayDeliveries = deliveries?.filter((d: any) => d.status !== 'entregado').length ?? 0;
 
 const hora = new Date().getHours();
@@ -48,9 +49,6 @@ const firstName = (profile?.full_name ?? user.email ?? '').split(' ')[0];
 
 function fmtCurrency(n: number) {
   return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n);
-}
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 function shortId(id: string) { return id.slice(0, 8).toUpperCase(); }
 
@@ -97,7 +95,6 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
     .brand-logo { width: 44px; height: 44px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; margin-bottom: 0.75rem; }
     .brand-name { font-family: 'Cormorant Garamond', serif; font-size: 1.2rem; font-weight: 700; color: var(--crema); line-height: 1.2; }
     .brand-sub { font-size: 0.65rem; color: rgba(253,246,236,0.4); letter-spacing: 0.18em; text-transform: uppercase; margin-top: 0.2rem; }
-
     .sidebar-nav { padding: 1.25rem 0.75rem; flex: 1; display: flex; flex-direction: column; gap: 0.15rem; }
     .nav-label { font-size: 0.6rem; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(253,246,236,0.3); padding: 0.6rem 0.6rem 0.35rem; font-weight: 600; }
     .nav-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem; border-radius: 10px; color: rgba(253,246,236,0.55); text-decoration: none; font-size: 0.845rem; font-weight: 500; transition: all var(--t); }
@@ -105,15 +102,14 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
     .nav-item:hover { background: rgba(201,151,58,0.1); color: var(--dorado-claro); }
     .nav-item.active { background: rgba(201,151,58,0.18); color: var(--dorado-claro); font-weight: 600; }
     .nav-item .badge { margin-left: auto; background: var(--dorado); color: var(--cafe); font-size: 0.65rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 99px; }
-
     .sidebar-user { padding: 1rem 1.25rem; border-top: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; gap: 0.75rem; }
     .user-avatar { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); display: flex; align-items: center; justify-content: center; font-family: 'Cormorant Garamond', serif; font-size: 0.9rem; font-weight: 700; color: var(--cafe); flex-shrink: 0; }
     .user-info { flex: 1; min-width: 0; }
     .user-name { font-size: 0.78rem; font-weight: 600; color: var(--crema); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .user-role { font-size: 0.65rem; color: var(--dorado-claro); text-transform: uppercase; letter-spacing: 0.08em; }
-    .logout-btn { background: none; border: none; cursor: pointer; color: rgba(253,246,236,0.35); padding: 0.25rem; border-radius: 6px; transition: color var(--t); display: flex; }
+    .logout-btn { background: none; border: none; cursor: pointer; color: rgba(253,246,236,0.35); padding: 0.25rem; border-radius: 6px; transition: color var(--t); display: flex; align-items: center; justify-content: center; }
     .logout-btn:hover { color: #f87171; }
-    .logout-btn svg { width: 15px; height: 15px; }
+    .logout-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
 
     /* ── MAIN ── */
     .main-wrap { margin-left: var(--sidebar-w); flex: 1; min-width: 0; }
@@ -123,24 +119,17 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
     .breadcrumb a:hover { color: var(--dorado); }
     .breadcrumb svg { width: 12px; height: 12px; }
     .topbar-right { display: flex; align-items: center; gap: 1rem; font-size: 0.78rem; color: var(--texto-s); }
-
     .content { padding: 2rem 2rem 4rem; }
-
-    /* Page header */
     .page-header { margin-bottom: 2rem; }
     .page-eyebrow { font-size: 0.68rem; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dorado); margin-bottom: 0.35rem; }
     .page-title { font-family: 'Cormorant Garamond', serif; font-size: 2.2rem; font-weight: 700; color: var(--cafe); letter-spacing: -0.02em; line-height: 1.15; }
     .page-title em { font-style: italic; color: var(--dorado); }
     .page-sub { font-size: 0.875rem; color: var(--texto-s); margin-top: 0.3rem; }
-
-    /* Role banner */
     .role-banner { background: var(--cafe); border-radius: 16px; padding: 1.25rem 1.75rem; display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.75rem; }
     .role-banner-text h3 { font-family: 'Cormorant Garamond', serif; font-size: 1.1rem; font-weight: 600; color: var(--crema); }
     .role-banner-text p { font-size: 0.78rem; color: rgba(253,246,236,0.55); margin-top: 0.2rem; }
     .role-tag { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.45rem 1.1rem; background: rgba(201,151,58,0.15); border: 1px solid rgba(201,151,58,0.3); border-radius: 8px; color: var(--dorado-claro); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
     .role-tag svg { width: 14px; height: 14px; }
-
-    /* Stats grid */
     .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.75rem; }
     .stat-card { background: var(--white); border: 1px solid var(--border); border-radius: 16px; padding: 1.25rem 1.5rem; }
     .stat-icon { width: 38px; height: 38px; border-radius: 10px; background: var(--dorado-pale); display: flex; align-items: center; justify-content: center; margin-bottom: 1rem; }
@@ -150,17 +139,13 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
     .stat-hint { font-size: 0.7rem; color: var(--texto-s); margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--crema-o); }
     .stat-hint.warn { color: #D97706; }
     .stat-hint.ok { color: #15803D; }
-
-    /* Tables section */
     .tables-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; }
     .table-card { background: var(--white); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; }
     .table-card.full { grid-column: 1 / -1; }
-
     .table-head { padding: 1.1rem 1.5rem; border-bottom: 1px solid var(--crema-o); display: flex; align-items: center; justify-content: space-between; }
     .table-title { font-family: 'Cormorant Garamond', serif; font-size: 1.05rem; font-weight: 700; color: var(--cafe); }
     .table-link { font-size: 0.75rem; color: var(--dorado); text-decoration: none; font-weight: 600; transition: color var(--t); }
     .table-link:hover { color: var(--cafe); }
-
     table { width: 100%; border-collapse: collapse; }
     thead tr { background: var(--crema); }
     thead th { padding: 0.6rem 1.25rem; text-align: left; font-size: 0.65rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--texto-s); white-space: nowrap; }
@@ -168,7 +153,6 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
     tbody tr:last-child { border-bottom: none; }
     tbody tr:hover { background: var(--crema); }
     td { padding: 0.8rem 1.25rem; font-size: 0.82rem; color: var(--texto-m); vertical-align: middle; }
-
     .badge { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.22rem 0.7rem; border-radius: 99px; font-size: 0.7rem; font-weight: 600; white-space: nowrap; }
     .badge .dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
     .order-id { font-family: 'Jost', monospace; font-size: 0.75rem; font-weight: 600; color: var(--cafe); }
@@ -179,15 +163,7 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
     .prod-name { font-weight: 600; color: var(--cafe); }
     .prod-cat { font-size: 0.72rem; color: var(--texto-s); }
     .avail-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-
-    /* Acción botón en tabla */
-    .action-select { padding: 0.3rem 0.5rem; border: 1px solid var(--border); border-radius: 7px; font-family: 'Jost', sans-serif; font-size: 0.75rem; color: var(--texto-m); background: var(--crema); cursor: pointer; transition: border-color var(--t); }
-    .action-select:focus { outline: none; border-color: var(--dorado); }
-
-    /* Empty */
     .empty-row td { text-align: center; padding: 2rem; color: var(--texto-s); font-style: italic; font-size: 0.82rem; }
-
-    /* Toast */
     .toast { position: fixed; bottom: 1.75rem; right: 1.75rem; z-index: 999; display: flex; align-items: center; gap: 0.65rem; padding: 0.85rem 1.25rem; border-radius: 12px; font-size: 0.82rem; font-weight: 500; transform: translateY(8px); opacity: 0; transition: all 0.28s cubic-bezier(0.4,0,0.2,1); pointer-events: none; min-width: 240px; box-shadow: 0 8px 30px rgba(44,24,16,0.15); }
     .toast.show { transform: translateY(0); opacity: 1; }
     .toast.success { background: #F0FDF4; color: #15803D; border: 1px solid #BBF7D0; }
@@ -246,7 +222,7 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
       <div class="user-name">{profile?.full_name ?? user.email}</div>
       <div class="user-role">{profile?.role ?? 'admin'}</div>
     </div>
-    <button class="logout-btn" onclick="doLogout()" title="Cerrar sesión">
+    <button class="logout-btn" id="logout-btn" title="Cerrar sesión">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
     </button>
   </div>
@@ -254,7 +230,6 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
 
 <!-- MAIN -->
 <div class="main-wrap">
-  <!-- Topbar -->
   <div class="topbar">
     <div class="breadcrumb">
       <a href="/dashboard">Panadería Milagro</a>
@@ -267,14 +242,12 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
   </div>
 
   <div class="content">
-    <!-- Header -->
     <div class="page-header">
       <p class="page-eyebrow">✦ Panel de control</p>
       <h1 class="page-title">{saludo}, <em>{firstName}</em></h1>
       <p class="page-sub">Aquí tienes un resumen de la actividad de hoy en Panadería Milagro.</p>
     </div>
 
-    <!-- Role banner -->
     <div class="role-banner">
       <div class="role-banner-text">
         <h3>{profile?.role === 'admin' ? 'Acceso completo de administrador' : 'Panel de empleado'}</h3>
@@ -286,7 +259,6 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
       </div>
     </div>
 
-    <!-- Stats -->
     <div class="stats-grid">
       <div class="stat-card">
         <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
@@ -304,7 +276,7 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
         <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
         <div class="stat-value">{pendingOrders ?? 0}</div>
         <div class="stat-label">Pedidos pendientes</div>
-        <div class={"stat-hint" + ((pendingOrders ?? 0) > 0 ? " warn" : " ok")}>
+        <div class={`stat-hint${(pendingOrders ?? 0) > 0 ? ' warn' : ' ok'}`}>
           {(pendingOrders ?? 0) > 0 ? 'Requieren atención' : 'Todo al día'}
         </div>
       </div>
@@ -316,7 +288,6 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
       </div>
     </div>
 
-    <!-- Tablas: Pedidos recientes + Productos -->
     <div class="tables-grid">
 
       <!-- Pedidos recientes -->
@@ -328,11 +299,7 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
         <table>
           <thead>
             <tr>
-              <th>ID</th>
-              <th>Cliente</th>
-              <th>Items</th>
-              <th>Total</th>
-              <th>Estado</th>
+              <th>ID</th><th>Cliente</th><th>Items</th><th>Total</th><th>Estado</th>
             </tr>
           </thead>
           <tbody>
@@ -374,11 +341,7 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
         <table>
           <thead>
             <tr>
-              <th></th>
-              <th>Producto</th>
-              <th>Categoría</th>
-              <th>Precio</th>
-              <th>Disponible</th>
+              <th></th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Disponible</th>
             </tr>
           </thead>
           <tbody>
@@ -414,17 +377,12 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
         <table>
           <thead>
             <tr>
-              <th>Pedido</th>
-              <th>Cliente</th>
-              <th>Dirección</th>
-              <th>Repartidor</th>
-              <th>Total</th>
-              <th>Estado</th>
+              <th>Pedido</th><th>Cliente</th><th>Dirección</th><th>Repartidor</th><th>Total</th><th>Estado</th>
             </tr>
           </thead>
           <tbody>
             {deliveries && deliveries.length > 0 ? deliveries.map((d: any) => {
-              const order   = d.orders as any;
+              const order    = d.orders as any;
               const customer = order?.profiles?.full_name ?? '—';
               const color = DELIVERY_COLOR[d.status] ?? '#6B7280';
               const bg    = DELIVERY_BG[d.status]    ?? '#F3F4F6';
@@ -457,29 +415,42 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
 
 <!-- Toast -->
 <div class="toast" id="toast">
-  <svg id="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></svg>
+  <svg id="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+    <polyline points="20 6 9 17 4 12"/>
+  </svg>
   <span id="toast-msg"></span>
 </div>
 
 <script>
-function doLogout() {
-  document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
-  document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
-  window.location.href = '/auth/login';
-}
+  // ── Logout ──
+  document.getElementById('logout-btn')?.addEventListener('click', () => {
+    document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
+    document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+    window.location.href = '/auth/login';
+  });
 
-function showToast(msg, type = 'success') {
-  const t = document.getElementById('toast');
-  const m = document.getElementById('toast-msg');
-  const i = document.getElementById('toast-icon');
-  m.textContent = msg;
-  t.className = 'toast ' + type + ' show';
-  i.innerHTML = type === 'success'
-    ? '<polyline points="20 6 9 17 4 12"/>'
-    : '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>';
-  clearTimeout(t._timer);
-  t._timer = setTimeout(() => t.classList.remove('show'), 3500);
-}
+  // ── Toast ──
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function showToast(msg: string, type: 'success' | 'error' = 'success') {
+    const toast = document.getElementById('toast');
+    const msgEl = document.getElementById('toast-msg');
+    const iconEl = document.getElementById('toast-icon');
+
+    if (!toast || !msgEl || !iconEl) return;
+
+    msgEl.textContent = msg;
+    toast.className = `toast ${type} show`;
+    iconEl.innerHTML = type === 'success'
+      ? '<polyline points="20 6 9 17 4 12"/>'
+      : '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>';
+
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 3500);
+  }
+
+  // Exponer showToast globalmente si se necesita desde otros scripts
+  (window as any).showToast = showToast;
 </script>
 </body>
 </html>

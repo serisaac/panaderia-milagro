@@ -1,0 +1,533 @@
+---
+// src/pages/dashboard/categories.astro
+import { createClient } from '@supabase/supabase-js';
+
+const supabase = createClient(
+  import.meta.env.PUBLIC_SUPABASE_URL as string,
+  import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string
+);
+
+const accessToken = Astro.cookies.get('sb-access-token')?.value;
+let user = null;
+if (accessToken) {
+  const { data } = await supabase.auth.getUser(accessToken);
+  user = data?.user ?? null;
+}
+if (!user) return Astro.redirect('/auth/login');
+
+const { data: profile } = await supabase
+  .from('profiles').select('full_name, role').eq('id', user.id).single();
+
+const role = profile?.role ?? 'cliente';
+if (role === 'cliente') return Astro.redirect('/tienda');
+
+const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0];
+
+// Categorías con conteo de productos
+const { data: categories } = await supabase
+  .from('categories')
+  .select('id, name, description, created_at')
+  .order('name');
+
+// Conteo de productos por categoría
+const { data: productCounts } = await supabase
+  .from('products')
+  .select('category_id');
+
+const countMap: Record<string, number> = {};
+for (const p of productCounts ?? []) {
+  if (p.category_id) countMap[p.category_id] = (countMap[p.category_id] ?? 0) + 1;
+}
+
+const total = categories?.length ?? 0;
+
+const SUPABASE_URL = import.meta.env.PUBLIC_SUPABASE_URL as string;
+const SUPABASE_KEY = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
+---
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Categorías — Panadería Milagro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --cafe:#2C1810;--cafe-mid:#5C3317;--cafe-light:#8B6914;
+      --dorado:#C9973A;--dorado-claro:#E8C97A;
+      --crema:#FDF6EC;--crema-o:#F5E8D0;--crema-b:#EDD9B0;
+      --texto:#1A0F08;--texto-m:#5C3D1E;--texto-s:#9B7B4A;
+      --sidebar-w:260px;--t:0.25s cubic-bezier(0.4,0,0.2,1)
+    }
+    html,body{height:100%;font-family:'Jost',sans-serif;background:var(--crema);color:var(--texto);-webkit-font-smoothing:antialiased}
+    .layout{display:flex;min-height:100vh}
+
+    /* SIDEBAR */
+    .sidebar{width:var(--sidebar-w);background:var(--cafe);position:fixed;top:0;left:0;bottom:0;z-index:100;display:flex;flex-direction:column}
+    .sidebar::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 120% 60% at 50% -10%,rgba(201,151,58,.18) 0%,transparent 60%);pointer-events:none}
+    .sb-brand{padding:1.75rem 1.5rem 1.4rem;border-bottom:1px solid rgba(201,151,58,.2)}
+    .sb-logo{width:42px;height:42px;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;margin-bottom:.7rem}
+    .sb-brand h1{font-family:'Cormorant Garamond',serif;font-size:1.3rem;font-weight:600;color:var(--crema)}
+    .sb-brand p{font-size:.68rem;letter-spacing:.18em;text-transform:uppercase;color:var(--dorado-claro);opacity:.8;margin-top:.15rem}
+    .sb-nav{flex:1;padding:1.1rem .75rem;overflow-y:auto;scrollbar-width:none}
+    .sb-nav::-webkit-scrollbar{display:none}
+    .nav-lbl{font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:rgba(201,151,58,.5);padding:.5rem 1rem .35rem}
+    .nav-item{display:flex;align-items:center;gap:.75rem;padding:.62rem 1rem;border-radius:10px;color:rgba(253,246,236,.6);text-decoration:none;font-size:.875rem;transition:all var(--t);margin-bottom:.12rem;position:relative}
+    .nav-item svg{width:17px;height:17px;flex-shrink:0;opacity:.7}
+    .nav-item:hover{background:rgba(201,151,58,.1);color:var(--dorado-claro)}
+    .nav-item.active{background:linear-gradient(135deg,rgba(201,151,58,.2),rgba(201,151,58,.08));color:var(--dorado-claro);font-weight:500}
+    .nav-item.active::before{content:'';position:absolute;left:0;top:20%;bottom:20%;width:3px;background:var(--dorado);border-radius:0 2px 2px 0}
+    .sb-footer{padding:1rem .75rem 1.5rem;border-top:1px solid rgba(201,151,58,.15)}
+    .user-card{display:flex;align-items:center;gap:.75rem;padding:.7rem;border-radius:10px;background:rgba(201,151,58,.07);margin-bottom:.5rem}
+    .user-av{width:34px;height:34px;background:linear-gradient(135deg,var(--dorado),var(--cafe-light));border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Cormorant Garamond',serif;font-size:.95rem;font-weight:600;color:var(--crema);flex-shrink:0}
+    .user-name{font-size:.78rem;font-weight:500;color:var(--crema);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .user-role{font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;color:var(--dorado-claro);opacity:.75}
+    .logout-btn{display:flex;align-items:center;gap:.5rem;width:100%;padding:.52rem .75rem;background:transparent;border:1px solid rgba(201,151,58,.15);border-radius:8px;color:rgba(253,246,236,.5);font-family:'Jost',sans-serif;font-size:.775rem;cursor:pointer;transition:all var(--t);white-space:nowrap;line-height:1.2}
+    .logout-btn svg{width:14px;height:14px;flex-shrink:0}
+    .logout-btn:hover{background:rgba(180,60,40,.15);border-color:rgba(180,60,40,.3);color:#E88}
+
+    /* MAIN */
+    .main{margin-left:var(--sidebar-w);flex:1;display:flex;flex-direction:column}
+    .topbar{height:62px;background:var(--crema);border-bottom:1px solid var(--crema-b);display:flex;align-items:center;padding:0 2rem;position:sticky;top:0;z-index:50}
+    .breadcrumb{font-size:.8rem;color:var(--texto-s);display:flex;align-items:center;gap:.4rem}
+    .breadcrumb a{color:var(--texto-s);text-decoration:none}
+    .breadcrumb a:hover{color:var(--dorado)}
+    .breadcrumb span{color:var(--texto);font-weight:500}
+    .content{padding:2.25rem 2rem;flex:1}
+
+    /* HEADER */
+    .page-header{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:1.75rem;gap:1rem}
+    .page-eyebrow{font-size:.7rem;letter-spacing:.2em;text-transform:uppercase;color:var(--dorado);margin-bottom:.3rem}
+    .page-title{font-family:'Cormorant Garamond',serif;font-size:2.1rem;font-weight:600;color:var(--cafe)}
+    .btn-p{display:inline-flex;align-items:center;gap:.5rem;padding:.68rem 1.35rem;background:var(--cafe);color:var(--dorado-claro);border:none;border-radius:10px;font-family:'Jost',sans-serif;font-size:.84rem;font-weight:500;cursor:pointer;transition:all var(--t)}
+    .btn-p svg{width:16px;height:16px}
+    .btn-p:hover{background:var(--cafe-mid);transform:translateY(-1px);box-shadow:0 4px 16px rgba(44,24,16,.22)}
+
+    /* STATS */
+    .stats-bar{display:flex;gap:1rem;margin-bottom:1.75rem}
+    .stat-pill{background:white;border:1px solid var(--crema-b);border-radius:12px;padding:.7rem 1.2rem;display:flex;align-items:center;gap:.6rem}
+    .stat-val{font-family:'Cormorant Garamond',serif;font-size:1.5rem;font-weight:600;color:var(--cafe);line-height:1}
+    .stat-lbl{font-size:.72rem;color:var(--texto-s)}
+    .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+
+    /* TOOLBAR */
+    .toolbar{display:flex;align-items:center;gap:.75rem;margin-bottom:1.5rem;flex-wrap:wrap}
+    .search-wrap{position:relative;flex:1;min-width:200px;max-width:320px}
+    .search-wrap svg{position:absolute;left:.8rem;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--texto-s);pointer-events:none}
+    .search-input{width:100%;padding:.58rem .8rem .58rem 2.3rem;border:1px solid var(--crema-b);border-radius:9px;background:white;font-family:'Jost',sans-serif;font-size:.84rem;color:var(--texto);transition:all var(--t)}
+    .search-input:focus{outline:none;border-color:var(--dorado);box-shadow:0 0 0 3px rgba(201,151,58,.12)}
+    .search-input::placeholder{color:var(--texto-s)}
+
+    /* GRID DE CATEGORÍAS */
+    .cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1.2rem}
+    .cat-card{background:white;border:1px solid var(--crema-b);border-radius:16px;padding:1.4rem 1.5rem;transition:all var(--t);animation:fadeUp .4s both;position:relative;display:flex;flex-direction:column;gap:.75rem}
+    .cat-card:hover{transform:translateY(-3px);box-shadow:0 10px 36px rgba(44,24,16,.1);border-color:var(--dorado)}
+    .cat-header{display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem}
+    .cat-icon{width:44px;height:44px;background:linear-gradient(135deg,rgba(201,151,58,.15),rgba(201,151,58,.05));border:1px solid rgba(201,151,58,.2);border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .cat-icon svg{width:20px;height:20px;color:var(--dorado)}
+    .cat-acts{display:flex;gap:.3rem}
+    .act-btn{width:30px;height:30px;border-radius:8px;border:1px solid var(--crema-b);background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--texto-s);transition:all var(--t)}
+    .act-btn svg{width:13px;height:13px}
+    .act-btn:hover{background:var(--crema-o);color:var(--cafe);border-color:var(--dorado)}
+    .act-btn.del:hover{background:rgba(176,80,80,.1);color:#9A3A3A;border-color:rgba(176,80,80,.3)}
+    .cat-name{font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--cafe);line-height:1.2}
+    .cat-desc{font-size:.8rem;color:var(--texto-s);line-height:1.5;min-height:2.4em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .cat-footer{display:flex;align-items:center;justify-content:space-between;padding-top:.65rem;border-top:1px solid var(--crema-b);margin-top:auto}
+    .cat-count{display:inline-flex;align-items:center;gap:.35rem;font-size:.75rem;color:var(--texto-s)}
+    .cat-count svg{width:12px;height:12px}
+    .cat-count strong{color:var(--cafe);font-weight:600}
+    .cat-date{font-size:.7rem;color:var(--texto-s)}
+
+    /* EMPTY */
+    .empty-state{text-align:center;padding:5rem 2rem}
+    .empty-icon{width:68px;height:68px;background:var(--crema-o);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 1.4rem}
+    .empty-icon svg{width:30px;height:30px;color:var(--texto-s)}
+    .empty-state h3{font-family:'Cormorant Garamond',serif;font-size:1.45rem;font-weight:600;color:var(--cafe);margin-bottom:.4rem}
+    .empty-state p{font-size:.875rem;color:var(--texto-s);margin-bottom:1.4rem}
+
+    /* MODAL */
+    .m-overlay{position:fixed;inset:0;background:rgba(28,14,8,.55);backdrop-filter:blur(4px);z-index:200;display:flex;align-items:center;justify-content:center;padding:1.5rem;opacity:0;pointer-events:none;transition:opacity var(--t)}
+    .m-overlay.open{opacity:1;pointer-events:all}
+    .modal{background:var(--crema);border-radius:20px;width:100%;max-width:480px;box-shadow:0 24px 80px rgba(28,14,8,.3);transform:translateY(14px) scale(.98);transition:transform var(--t)}
+    .m-overlay.open .modal{transform:translateY(0) scale(1)}
+    .m-head{padding:1.6rem 1.8rem 1.1rem;border-bottom:1px solid var(--crema-b);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--crema);z-index:2}
+    .m-title{font-family:'Cormorant Garamond',serif;font-size:1.45rem;font-weight:600;color:var(--cafe)}
+    .m-close{width:34px;height:34px;border-radius:50%;border:1px solid var(--crema-b);background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--texto-s);transition:all var(--t)}
+    .m-close:hover{background:var(--crema-o)}
+    .m-close svg{width:15px;height:15px}
+    .m-body{padding:1.4rem 1.8rem 1.8rem}
+    .m-foot{display:flex;gap:.7rem;justify-content:flex-end;padding-top:.9rem;border-top:1px solid var(--crema-b);margin-top:.5rem}
+    .fg{margin-bottom:1rem}
+    .fg label{display:block;font-size:.72rem;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--texto-m);margin-bottom:.4rem}
+    .f-input,.f-ta{width:100%;padding:.65rem .85rem;border:1px solid var(--crema-b);border-radius:10px;background:white;font-family:'Jost',sans-serif;font-size:.875rem;color:var(--texto);transition:all var(--t)}
+    .f-input:focus,.f-ta:focus{outline:none;border-color:var(--dorado);box-shadow:0 0 0 3px rgba(201,151,58,.12)}
+    .f-ta{resize:vertical;min-height:80px}
+    .btn-s{padding:.62rem 1.1rem;border:1px solid var(--crema-b);border-radius:10px;background:transparent;font-family:'Jost',sans-serif;font-size:.84rem;color:var(--texto-m);cursor:pointer;transition:all var(--t)}
+    .btn-s:hover{background:var(--crema-o)}
+
+    /* DELETE MODAL */
+    .del-overlay{position:fixed;inset:0;background:rgba(28,14,8,.55);backdrop-filter:blur(4px);z-index:300;display:flex;align-items:center;justify-content:center;padding:1.5rem;opacity:0;pointer-events:none;transition:opacity var(--t)}
+    .del-overlay.open{opacity:1;pointer-events:all}
+    .del-modal{background:var(--crema);border-radius:16px;padding:2rem;max-width:390px;width:100%;text-align:center;box-shadow:0 24px 80px rgba(28,14,8,.3);transform:scale(.95);transition:transform var(--t)}
+    .del-overlay.open .del-modal{transform:scale(1)}
+    .del-icon{width:52px;height:52px;background:rgba(176,80,80,.1);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto .9rem}
+    .del-icon svg{width:22px;height:22px;color:#9A3A3A}
+    .del-modal h3{font-family:'Cormorant Garamond',serif;font-size:1.3rem;font-weight:600;color:var(--cafe);margin-bottom:.45rem}
+    .del-modal p{font-size:.84rem;color:var(--texto-s);margin-bottom:1.4rem;line-height:1.5}
+    .del-acts{display:flex;gap:.7rem}
+    .btn-danger{flex:1;padding:.65rem;border:none;border-radius:10px;background:#9A3A3A;color:white;font-family:'Jost',sans-serif;font-size:.875rem;font-weight:500;cursor:pointer;transition:background var(--t)}
+    .btn-danger:hover{background:#7A2A2A}
+
+    /* TOAST */
+    .toast{position:fixed;bottom:2rem;right:2rem;background:var(--cafe);color:var(--crema);padding:.82rem 1.2rem;border-radius:12px;font-size:.84rem;box-shadow:0 8px 32px rgba(28,14,8,.25);display:flex;align-items:center;gap:.55rem;z-index:400;transform:translateY(8px);opacity:0;transition:all var(--t);pointer-events:none}
+    .toast.show{transform:translateY(0);opacity:1}
+    .toast svg{width:15px;height:15px;color:var(--dorado);flex-shrink:0}
+
+    @keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+  </style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sb-brand">
+      <div class="sb-logo">🥐</div>
+      <h1>Panadería Milagro</h1>
+      <p>Artesanal desde 1985</p>
+    </div>
+    <nav class="sb-nav">
+      <div class="nav-lbl">Navegación</div>
+      <a href="/dashboard" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Inicio
+      </a>
+      <a href="/dashboard/orders" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        Pedidos
+      </a>
+      <a href="/dashboard/products" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+        Productos
+      </a>
+      <a href="/dashboard/inventory" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+        Inventario
+      </a>
+      <a href="/dashboard/deliveries" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+        Entregas
+      </a>
+      <a href="/dashboard/categories" class="nav-item active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z"/></svg>
+        Categorías
+      </a>
+      <a href="/dashboard/users" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
+        Usuarios
+      </a>
+    </nav>
+    <div class="sb-footer">
+      <div class="user-card">
+        <div class="user-av">{firstName?.[0]?.toUpperCase()}</div>
+        <div>
+          <div class="user-name">{profile?.full_name ?? user.email}</div>
+          <div class="user-role">{role}</div>
+        </div>
+      </div>
+      <button class="logout-btn" id="logout-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+        Cerrar sesión
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+    <header class="topbar">
+      <div class="breadcrumb">
+        <a href="/dashboard">Panadería Milagro</a>
+        <span>›</span>
+        <span>Categorías</span>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <p class="page-eyebrow">✦ Organización del catálogo</p>
+          <h1 class="page-title">Categorías</h1>
+        </div>
+        <button class="btn-p" id="btn-new">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          Nueva categoría
+        </button>
+      </div>
+
+      <div class="stats-bar">
+        <div class="stat-pill">
+          <span class="dot" style="background:var(--dorado)"></span>
+          <div><div class="stat-val">{total}</div><div class="stat-lbl">Total de categorías</div></div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          <input type="text" class="search-input" id="search-input" placeholder="Buscar categoría..."/>
+        </div>
+      </div>
+
+      {(!categories || categories.length === 0) && (
+        <div class="empty-state">
+          <div class="empty-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z"/></svg>
+          </div>
+          <h3>Sin categorías aún</h3>
+          <p>Crea tu primera categoría para organizar los productos.</p>
+          <button class="btn-p" id="btn-empty-new">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            Crear categoría
+          </button>
+        </div>
+      )}
+
+      <div class="cat-grid" id="cat-grid">
+        {categories?.map((cat: any, i: number) => (
+          <div class="cat-card"
+            style={'animation-delay:' + (i * 0.05) + 's'}
+            data-id={cat.id}
+            data-name={cat.name}
+            data-desc={cat.description ?? ''}
+          >
+            <div class="cat-header">
+              <div class="cat-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z"/></svg>
+              </div>
+              <div class="cat-acts">
+                <button class="act-btn btn-edit" title="Editar">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                </button>
+                <button class="act-btn del btn-delete" title="Eliminar">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="cat-name">{cat.name}</div>
+            <div class="cat-desc">{cat.description ?? 'Sin descripción'}</div>
+            <div class="cat-footer">
+              <span class="cat-count">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                <strong>{countMap[cat.id] ?? 0}</strong> producto{(countMap[cat.id] ?? 0) !== 1 ? 's' : ''}
+              </span>
+              <span class="cat-date">
+                {new Date(cat.created_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- MODAL CREAR / EDITAR -->
+<div class="m-overlay" id="modal-overlay">
+  <div class="modal">
+    <div class="m-head">
+      <h2 class="m-title" id="modal-title">Nueva categoría</h2>
+      <button class="m-close" id="modal-close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="m-body">
+      <input type="hidden" id="editing-id"/>
+      <div class="fg">
+        <label for="f-name">Nombre de la categoría</label>
+        <input type="text" class="f-input" id="f-name" placeholder="Ej. Panes dulces"/>
+      </div>
+      <div class="fg">
+        <label for="f-desc">Descripción (opcional)</label>
+        <textarea class="f-ta" id="f-desc" placeholder="Describe brevemente esta categoría..."></textarea>
+      </div>
+      <div class="m-foot">
+        <button class="btn-s" id="btn-cancel">Cancelar</button>
+        <button class="btn-p" id="btn-save">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+          Guardar
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL ELIMINAR -->
+<div class="del-overlay" id="del-overlay">
+  <div class="del-modal">
+    <div class="del-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+    </div>
+    <h3>¿Eliminar categoría?</h3>
+    <p id="del-msg">Esta acción no se puede deshacer.</p>
+    <div class="del-acts">
+      <button class="btn-s" id="del-cancel" style="flex:1">Cancelar</button>
+      <button class="btn-danger" id="del-confirm">Sí, eliminar</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" id="toast-icon"><path d="M5 13l4 4L19 7"/></svg>
+  <span id="toast-msg">Guardado</span>
+</div>
+
+<script define:vars={{ SUPABASE_URL, SUPABASE_KEY }}>
+(async () => {
+  const sbModule = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+  const sb = sbModule.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  let toastTimer = null;
+
+  function toast(msg, err = false) {
+    const t  = document.getElementById('toast');
+    const m  = document.getElementById('toast-msg');
+    const ic = document.getElementById('toast-icon');
+    if (!t || !m || !ic) return;
+    m.textContent = msg;
+    t.style.background = err ? '#7A2A2A' : '';
+    ic.innerHTML = err
+      ? '<path d="M18 6L6 18M6 6l12 12"/>'
+      : '<path d="M5 13l4 4L19 7"/>';
+    t.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+  }
+
+  const openM  = (id) => document.getElementById(id)?.classList.add('open');
+  const closeM = (id) => document.getElementById(id)?.classList.remove('open');
+
+  // Logout
+  document.getElementById('logout-btn')?.addEventListener('click', () => {
+    document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
+    document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+    window.location.href = '/auth/login';
+  });
+
+  // Búsqueda
+  document.getElementById('search-input')?.addEventListener('input', function () {
+    const q = this.value.toLowerCase();
+    document.querySelectorAll('.cat-card').forEach(card => {
+      const name = (card.dataset.name ?? '').toLowerCase();
+      card.style.display = !q || name.includes(q) ? '' : 'none';
+    });
+  });
+
+  // ── MODAL ──
+  function resetModal() {
+    const idEl   = document.getElementById('editing-id');
+    const nameEl = document.getElementById('f-name');
+    const descEl = document.getElementById('f-desc');
+    if (idEl)   idEl.value   = '';
+    if (nameEl) nameEl.value = '';
+    if (descEl) descEl.value = '';
+  }
+
+  function openModal(cat = null) {
+    resetModal();
+    const titleEl = document.getElementById('modal-title');
+    if (titleEl) titleEl.textContent = cat ? 'Editar categoría' : 'Nueva categoría';
+    if (cat) {
+      const idEl   = document.getElementById('editing-id');
+      const nameEl = document.getElementById('f-name');
+      const descEl = document.getElementById('f-desc');
+      if (idEl)   idEl.value   = cat.id   ?? '';
+      if (nameEl) nameEl.value = cat.name ?? '';
+      if (descEl) descEl.value = cat.desc ?? '';
+    }
+    openM('modal-overlay');
+    document.getElementById('f-name')?.focus();
+  }
+
+  document.getElementById('btn-new')?.addEventListener('click', () => openModal());
+  document.getElementById('btn-empty-new')?.addEventListener('click', () => openModal());
+  document.getElementById('modal-close')?.addEventListener('click', () => closeM('modal-overlay'));
+  document.getElementById('btn-cancel')?.addEventListener('click', () => closeM('modal-overlay'));
+  document.getElementById('modal-overlay')?.addEventListener('click', e => {
+    if (e.target === document.getElementById('modal-overlay')) closeM('modal-overlay');
+  });
+
+  // Abrir modal de edición al hacer clic en btn-edit
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.btn-edit');
+    if (!btn) return;
+    const card = btn.closest('[data-id]');
+    if (card) openModal({ id: card.dataset.id, name: card.dataset.name, desc: card.dataset.desc });
+  });
+
+  // Guardar (crear o editar)
+  document.getElementById('btn-save')?.addEventListener('click', async () => {
+    const nameEl = document.getElementById('f-name');
+    const descEl = document.getElementById('f-desc');
+    const idEl   = document.getElementById('editing-id');
+    if (!nameEl || !descEl || !idEl) return;
+
+    const name = nameEl.value.trim();
+    if (!name) { toast('El nombre es requerido', true); return; }
+
+    const payload = {
+      name,
+      description: descEl.value.trim() || null,
+    };
+
+    const id = idEl.value;
+    const { error } = id
+      ? await sb.from('categories').update(payload).eq('id', id)
+      : await sb.from('categories').insert(payload);
+
+    if (error) { toast('Error: ' + error.message, true); return; }
+    toast(id ? 'Categoría actualizada ✓' : 'Categoría creada ✓');
+    closeM('modal-overlay');
+    setTimeout(() => window.location.reload(), 900);
+  });
+
+  // ── ELIMINAR ──
+  let pendingDelId = null;
+
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.btn-delete');
+    if (!btn) return;
+    const card = btn.closest('[data-id]');
+    if (!card) return;
+    pendingDelId = card.dataset.id;
+    const msgEl = document.getElementById('del-msg');
+    if (msgEl) msgEl.textContent = '"' + card.dataset.name + '" será eliminada permanentemente.';
+    openM('del-overlay');
+  });
+
+  document.getElementById('del-cancel')?.addEventListener('click', () => {
+    closeM('del-overlay');
+    pendingDelId = null;
+  });
+  document.getElementById('del-overlay')?.addEventListener('click', e => {
+    if (e.target === document.getElementById('del-overlay')) {
+      closeM('del-overlay');
+      pendingDelId = null;
+    }
+  });
+
+  document.getElementById('del-confirm')?.addEventListener('click', async () => {
+    if (!pendingDelId) return;
+    const { error } = await sb.from('categories').delete().eq('id', pendingDelId);
+    closeM('del-overlay');
+    if (error) { toast('Error al eliminar: ' + error.message, true); return; }
+    toast('Categoría eliminada');
+    setTimeout(() => window.location.reload(), 900);
+  });
+})();
+</script>
+</body>
+</html>
