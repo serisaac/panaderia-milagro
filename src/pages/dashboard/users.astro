@@ -85,7 +85,10 @@ const SUPABASE_KEY = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
 
     /* MAIN */
     .main{margin-left:var(--sidebar-w);flex:1;display:flex;flex-direction:column}
-    .topbar{height:62px;background:var(--crema);border-bottom:1px solid var(--crema-b);display:flex;align-items:center;padding:0 2rem;position:sticky;top:0;z-index:50}
+    .topbar{height:62px;background:var(--crema);border-bottom:1px solid var(--crema-b);display:flex;align-items:center;padding:0 2rem;position:sticky;top:0;z-index:50;gap:1rem}
+    .menu-btn{display:none;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9px;border:1px solid var(--crema-b);background:transparent;cursor:pointer;color:var(--cafe);flex-shrink:0;transition:background var(--t)}
+    .menu-btn svg{width:18px;height:18px}
+    .menu-btn:hover{background:var(--crema-o)}
     .breadcrumb{font-size:.8rem;color:var(--texto-s);display:flex;align-items:center;gap:.4rem}
     .breadcrumb a{color:var(--texto-s);text-decoration:none}
     .breadcrumb a:hover{color:var(--dorado)}
@@ -196,6 +199,46 @@ const SUPABASE_KEY = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
     .btn-danger:hover{background:#7A2A2A}
 
     @keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+    @media(max-width:768px){
+      .sidebar{transform:translateX(-100%);transition:transform var(--t)}
+      .sidebar.open{transform:translateX(0)}
+      .main{margin-left:0}
+      .menu-btn{display:flex}
+      .topbar{padding:0 1rem;height:56px}
+      .content{padding:1.5rem 1rem}
+      .page-title{font-size:1.6rem}
+      .stats-grid{grid-template-columns:repeat(2,1fr);gap:.75rem}
+      .stat-card{padding:.6rem .8rem}
+      .stat-val{font-size:1.3rem}
+      .search-wrap{max-width:100%}
+      table{font-size:.75rem}
+      th{padding:.5rem .7rem}
+      td{padding:.6rem .7rem}
+      .modal{max-width:90%}
+    }
+    @media(max-width:480px){
+      .topbar{padding:0 .75rem;height:50px}
+      .content{padding:1rem .75rem 2rem}
+      .page-title{font-size:1.3rem}
+      .page-header{flex-direction:column;align-items:flex-start}
+      .stats-grid{grid-template-columns:1fr}
+      .stat-val{font-size:1.1rem}
+      .toolbar{flex-direction:column;gap:.5rem}
+      .search-wrap,.filter-sel{width:100%;max-width:none}
+      table{min-width:100%;font-size:.7rem}
+      th{padding:.35rem .5rem}
+      td{padding:.5rem .5rem}
+      .u-av{width:28px;height:28px;font-size:.75rem}
+      .u-name{font-size:.775rem}
+      .td-acts{gap:.2rem}
+      .act-btn{width:24px;height:24px}
+      .act-btn svg{width:11px;height:11px}
+      .modal{max-width:95%;border-radius:16px}
+      .m-body{padding:1rem 1.2rem}
+      .m-foot{flex-direction:column;gap:.5rem}
+      .btn-p,.btn-s{width:100%}
+    }
   </style>
 </head>
 <body>
@@ -257,6 +300,9 @@ const SUPABASE_KEY = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
   <!-- MAIN -->
   <div class="main">
     <header class="topbar">
+      <button class="menu-btn" id="menu-toggle" aria-label="Menú">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
       <div class="breadcrumb">
         <a href="/dashboard">Panadería Milagro</a>
         <span>›</span>
@@ -463,6 +509,20 @@ const SUPABASE_KEY = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
 
   const openM  = (id) => document.getElementById(id)?.classList.add('open');
   const closeM = (id) => document.getElementById(id)?.classList.remove('open');
+
+  // Mobile sidebar toggle
+  const sidebar = document.querySelector('.sidebar');
+  const menuBtn = document.getElementById('menu-toggle');
+  if (menuBtn && sidebar) {
+    menuBtn.addEventListener('click', () => {
+      sidebar.classList.toggle('open');
+    });
+    sidebar.addEventListener('click', (e) => {
+      if (e.target.tagName === 'A' || e.target.closest('a')) {
+        sidebar.classList.remove('open');
+      }
+    });
+  }
 
   // Logout
   document.getElementById('logout-btn')?.addEventListener('click', () => {

@@ -2,543 +2,535 @@
 // src/pages/dashboard/deliveries.astro
 import { createClient } from '@supabase/supabase-js';
 
-const _url = import.meta.env.PUBLIC_SUPABASE_URL as string;
-const _key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
-const supabase = createClient(_url, _key);
+const SUPA_URL  = 'https://qjxhmgbumghawwdjtvmd.supabase.co';
+const SUPA_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI';
+const supabase  = createClient(SUPA_URL, SUPA_ANON);
 
-const accessToken = Astro.cookies.get('sb-access-token')?.value;
-let user = null;
-if (accessToken) {
-  const { data } = await supabase.auth.getUser(accessToken);
-  user = data?.user ?? null;
-}
+const token = Astro.cookies.get('sb-access-token')?.value ?? '';
+const { data: authData } = token
+  ? await supabase.auth.getUser(token)
+  : { data: { user: null } };
+const user = authData?.user ?? null;
 if (!user) return Astro.redirect('/auth/login');
 
 const { data: profile } = await supabase
-  .from('profiles')
-  .select('full_name, role')
-  .eq('id', user.id)
-  .single();
+  .from('profiles').select('full_name, role').eq('id', user.id).single();
 
 const role = profile?.role ?? 'cliente';
-const canEdit = role === 'admin' || role === 'empleado';
-const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0];
+if (role === 'cliente') return Astro.redirect('/tienda');
+const firstName = (profile?.full_name ?? user.email ?? '').split(' ')[0];
 
-// Fetch orders con join a profiles para obtener nombre del cliente
-const { data: orders } = await supabase
+// ── Colores de estado (definidos en frontmatter, no en JSX) ──
+const STATUS_COLOR: { [key: string]: string } = {
+  asignado: '#D97706', en_camino: '#2563EB', entregado: '#15803D'
+};
+const STATUS_BG: { [key: string]: string } = {
+  asignado: '#FEF3C7', en_camino: '#EFF6FF', entregado: '#F0FDF4'
+};
+const STATUS_LABEL: { [key: string]: string } = {
+  asignado: 'Asignado', en_camino: 'En camino', entregado: 'Entregado'
+};
+
+// ── Interfaces ──
+interface DeliveryRow {
+  id: string;
+  order_id: string | null;
+  address: string | null;
+  status: string;
+  driver_name: string | null;
+  estimated_time: string | null;
+  delivered_at: string | null;
+  customerName: string;
+  orderTotal: string;
+  estimatedStr: string;
+  shortId: string;
+  shortOrder: string;
+  statusColor: string;
+  statusBg: string;
+  statusLabel: string;
+  dataQ: string;
+}
+
+interface OrderOption {
+  id: string;
+  total: number;
+  delivery_address: string | null;
+  customerName: string;
+}
+
+// ── Queries ──
+const { data: rawDeliveries } = await supabase
+  .from('deliveries')
+  .select('*, orders(total, profiles!orders_customer_id_fkey(full_name))')
+  .order('estimated_time', { ascending: true });
+
+function fmtDate(ts: string | null): string {
+  if (!ts) return '—';
+  return new Date(ts).toLocaleDateString('es-MX', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+  });
+}
+
+const rows: DeliveryRow[] = (rawDeliveries ?? []).map((d: any): DeliveryRow => ({
+  id:             d.id,
+  order_id:       d.order_id,
+  address:        d.address,
+  status:         d.status,
+  driver_name:    d.driver_name,
+  estimated_time: d.estimated_time,
+  delivered_at:   d.delivered_at,
+  customerName:   d.orders?.profiles?.full_name ?? 'Cliente',
+  orderTotal:     d.orders?.total != null ? '$' + Number(d.orders.total).toFixed(2) : '—',
+  estimatedStr:   fmtDate(d.estimated_time),
+  shortId:        d.id.slice(-6).toUpperCase(),
+  shortOrder:     d.order_id ? d.order_id.slice(-6).toUpperCase() : '—',
+  statusColor:    STATUS_COLOR[d.status] ?? '#6B7280',
+  statusBg:       STATUS_BG[d.status]    ?? '#F3F4F6',
+  statusLabel:    STATUS_LABEL[d.status] ?? d.status,
+  dataQ:          ((d.orders?.profiles?.full_name ?? '') + ' ' + (d.driver_name ?? '')).toLowerCase(),
+}));
+
+const totalD    = rows.length;
+const asignado  = rows.filter(d => d.status === 'asignado').length;
+const enCamino  = rows.filter(d => d.status === 'en_camino').length;
+const entregado = rows.filter(d => d.status === 'entregado').length;
+
+// Pedidos delivery activos para el modal de nueva entrega
+const { data: rawOrders } = await supabase
   .from('orders')
-  .select('id, status, total, created_at, profiles(full_name)')
+  .select('id, profiles!orders_customer_id_fkey(full_name), total, delivery_address')
+  .eq('delivery_type', 'delivery')
+  .not('status', 'in', '(entregado,cancelado)')
   .order('created_at', { ascending: false });
 
-// Agrupar por estado para las stats
-type Order = {
-  id: string;
-  status: string;
-  total: number;
-  created_at: string;
-  profiles?: { full_name: string | null } | null;
-};
-
-const allOrders: Order[] = orders ?? [];
-const pending   = allOrders.filter(o => o.status === 'pending');
-const inRoute   = allOrders.filter(o => o.status === 'in_delivery');
-const delivered = allOrders.filter(o => o.status === 'delivered');
-const today = new Date().toISOString().slice(0, 10);
-const todayDeliveries = allOrders.filter(o =>
-  (o.status === 'delivered' || o.status === 'in_delivery') &&
-  o.created_at.slice(0, 10) === today
-);
-
-const statusLabel: Record<string, string> = {
-  pending:     'Pendiente',
-  confirmed:   'Confirmado',
-  preparing:   'Preparando',
-  in_delivery: 'En camino',
-  delivered:   'Entregado',
-  cancelled:   'Cancelado',
-};
-const statusClass: Record<string, string> = {
-  pending:     'status-pending',
-  confirmed:   'status-confirmed',
-  preparing:   'status-preparing',
-  in_delivery: 'status-route',
-  delivered:   'status-delivered',
-  cancelled:   'status-cancelled',
-};
+const orderOptions: OrderOption[] = (rawOrders ?? []).map((o: any): OrderOption => ({
+  id:               o.id,
+  total:            o.total,
+  delivery_address: o.delivery_address,
+  customerName:     o.profiles?.full_name ?? 'Cliente',
+}));
 ---
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Entregas — Panadería Milagro</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet"/>
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --cafe-oscuro: #2C1810; --cafe-medio: #5C3317; --cafe-suave: #8B6914;
-      --dorado: #C9973A; --dorado-claro: #E8C97A;
-      --crema: #FDF6EC; --crema-oscura: #F5E8D0; --crema-borde: #EDD9B0;
-      --texto-oscuro: #1A0F08; --texto-medio: #5C3D1E; --texto-suave: #9B7B4A;
-      --verde: #3A7A39; --verde-bg: rgba(91,140,90,0.12);
-      --azul: #2A5A7A; --azul-bg: rgba(42,90,122,0.1);
-      --amarillo: #8B6914; --amarillo-bg: rgba(232,201,122,0.2);
-      --rojo: #9A3A3A; --rojo-bg: rgba(176,80,80,0.1);
-      --sidebar-w: 260px; --t: 0.25s cubic-bezier(0.4,0,0.2,1);
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --cafe:#2C1810;--cafe-mid:#5C3317;
+      --dorado:#C9973A;--dorado-claro:#E8C97A;
+      --crema:#FDF6EC;--crema-o:#F5E8D0;--crema-b:#EDD9B0;
+      --texto:#1A0F08;--texto-m:#5C3D1E;--texto-s:#9B7B4A;
+      --border:#E8D5BC;--white:#FFFDF8;
+      --sw:260px;--t:0.22s cubic-bezier(0.4,0,0.2,1);
     }
-    html, body { height: 100%; font-family: 'Jost', sans-serif; background: var(--crema); color: var(--texto-oscuro); -webkit-font-smoothing: antialiased; }
-    .layout { display: flex; min-height: 100vh; }
-
-    /* ── SIDEBAR ── */
-    .sidebar { width: var(--sidebar-w); background: var(--cafe-oscuro); position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; display: flex; flex-direction: column; overflow: hidden; }
-    .sidebar::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 120% 60% at 50% -10%, rgba(201,151,58,0.18) 0%, transparent 60%); pointer-events: none; }
-    .sidebar-logo { padding: 2rem 1.75rem 1.5rem; border-bottom: 1px solid rgba(201,151,58,0.2); }
-    .logo-icon { width: 42px; height: 42px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); border-radius: 12px; display: flex; align-items: center; justify-content: center; margin-bottom: 0.75rem; box-shadow: 0 4px 16px rgba(201,151,58,0.35); }
-    .logo-icon svg { width: 22px; height: 22px; color: var(--cafe-oscuro); }
-    .sidebar-logo h1 { font-family: 'Cormorant Garamond', serif; font-size: 1.35rem; font-weight: 600; color: var(--crema); letter-spacing: 0.02em; }
-    .sidebar-logo p { font-size: 0.7rem; font-weight: 300; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dorado-claro); margin-top: 0.15rem; opacity: 0.8; }
-    .sidebar-nav { flex: 1; padding: 1.25rem 0.75rem; overflow-y: auto; scrollbar-width: none; }
-    .sidebar-nav::-webkit-scrollbar { display: none; }
-    .nav-label { font-size: 0.62rem; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(201,151,58,0.5); font-weight: 500; padding: 0.5rem 1rem 0.4rem; }
-    .nav-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 1rem; border-radius: 10px; color: rgba(253,246,236,0.65); text-decoration: none; font-size: 0.875rem; transition: all var(--t); margin-bottom: 0.15rem; position: relative; }
-    .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; opacity: 0.7; transition: opacity var(--t); }
-    .nav-item:hover { background: rgba(201,151,58,0.1); color: var(--dorado-claro); }
-    .nav-item:hover svg { opacity: 1; }
-    .nav-item.active { background: linear-gradient(135deg, rgba(201,151,58,0.2), rgba(201,151,58,0.08)); color: var(--dorado-claro); font-weight: 500; }
-    .nav-item.active svg { opacity: 1; color: var(--dorado); }
-    .nav-item.active::before { content: ''; position: absolute; left: 0; top: 20%; bottom: 20%; width: 3px; background: var(--dorado); border-radius: 0 2px 2px 0; }
-    .sidebar-footer { padding: 1rem 0.75rem 1.5rem; border-top: 1px solid rgba(201,151,58,0.15); }
-    .user-card { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; border-radius: 10px; background: rgba(201,151,58,0.07); margin-bottom: 0.5rem; }
-    .user-avatar { width: 36px; height: 36px; background: linear-gradient(135deg, var(--dorado), var(--cafe-suave)); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: 'Cormorant Garamond', serif; font-size: 1rem; font-weight: 600; color: var(--crema); flex-shrink: 0; }
-    .user-name { font-size: 0.8rem; font-weight: 500; color: var(--crema); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .user-role { font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dorado-claro); opacity: 0.75; }
-    .logout-btn { display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.55rem 0.75rem; background: transparent; border: 1px solid rgba(201,151,58,0.15); border-radius: 8px; color: rgba(253,246,236,0.5); font-family: 'Jost', sans-serif; font-size: 0.775rem; cursor: pointer; transition: all var(--t); white-space: nowrap; line-height: 1.2; }
-    .logout-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
-    .logout-btn:hover { background: rgba(180,60,40,0.15); border-color: rgba(180,60,40,0.3); color: #E88; }
-
-    /* ── MAIN ── */
-    .main { margin-left: var(--sidebar-w); flex: 1; display: flex; flex-direction: column; }
-    .topbar { height: 64px; background: var(--crema); border-bottom: 1px solid var(--crema-borde); display: flex; align-items: center; padding: 0 2rem; position: sticky; top: 0; z-index: 50; }
-    .breadcrumb { font-size: 0.8rem; color: var(--texto-suave); display: flex; align-items: center; gap: 0.4rem; }
-    .breadcrumb a { color: var(--texto-suave); text-decoration: none; }
-    .breadcrumb a:hover { color: var(--dorado); }
-    .breadcrumb span { color: var(--texto-oscuro); font-weight: 500; }
-    .content { padding: 2.5rem 2rem; flex: 1; }
-    .page-header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 2rem; gap: 1rem; }
-    .page-eyebrow { font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dorado); font-weight: 500; margin-bottom: 0.3rem; }
-    .page-title { font-family: 'Cormorant Garamond', serif; font-size: 2.25rem; font-weight: 500; color: var(--cafe-oscuro); line-height: 1.1; }
-
-    /* ── STATS ── */
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
-    .stat-card { background: white; border: 1px solid var(--crema-borde); border-radius: 14px; padding: 1.25rem 1.5rem; transition: transform var(--t); }
-    .stat-card:hover { transform: translateY(-2px); }
-    .stat-icon { width: 36px; height: 36px; border-radius: 9px; display: flex; align-items: center; justify-content: center; margin-bottom: 0.85rem; }
-    .stat-icon svg { width: 18px; height: 18px; }
-    .stat-icon.gold  { background: rgba(201,151,58,0.12); color: var(--dorado); }
-    .stat-icon.blue  { background: var(--azul-bg); color: var(--azul); }
-    .stat-icon.green { background: var(--verde-bg); color: var(--verde); }
-    .stat-icon.warm  { background: var(--amarillo-bg); color: var(--amarillo); }
-    .stat-value { font-family: 'Cormorant Garamond', serif; font-size: 2rem; font-weight: 600; color: var(--cafe-oscuro); line-height: 1; }
-    .stat-label { font-size: 0.78rem; color: var(--texto-suave); margin-top: 0.25rem; }
-
-    /* ── TOOLBAR ── */
-    .toolbar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
-    .search-wrap { position: relative; flex: 1; min-width: 220px; max-width: 340px; }
-    .search-wrap svg { position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--texto-suave); pointer-events: none; }
-    .search-input { width: 100%; padding: 0.6rem 0.85rem 0.6rem 2.4rem; border: 1px solid var(--crema-borde); border-radius: 9px; background: white; font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--texto-oscuro); transition: all var(--t); }
-    .search-input:focus { outline: none; border-color: var(--dorado); box-shadow: 0 0 0 3px rgba(201,151,58,0.12); }
-    .search-input::placeholder { color: var(--texto-suave); }
-    .filter-select { padding: 0.6rem 0.9rem; border: 1px solid var(--crema-borde); border-radius: 9px; background: white; font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--texto-oscuro); cursor: pointer; }
-    .filter-select:focus { outline: none; border-color: var(--dorado); }
-
-    /* ── TABLE ── */
-    .table-wrap { background: white; border: 1px solid var(--crema-borde); border-radius: 16px; overflow: hidden; }
-    .del-table { width: 100%; border-collapse: collapse; }
-    .del-table th { padding: 0.85rem 1.25rem; text-align: left; font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texto-suave); font-weight: 500; background: var(--crema); border-bottom: 1px solid var(--crema-borde); white-space: nowrap; }
-    .del-table td { padding: 1rem 1.25rem; border-bottom: 1px solid var(--crema-borde); font-size: 0.875rem; color: var(--texto-medio); vertical-align: middle; }
-    .del-table tr:last-child td { border-bottom: none; }
-    .del-table tr:hover td { background: var(--crema); }
-    .order-id { font-family: 'Cormorant Garamond', serif; font-weight: 600; color: var(--cafe-oscuro); font-size: 1rem; }
-    .client-name { font-weight: 500; color: var(--cafe-oscuro); }
-    .order-total { font-family: 'Cormorant Garamond', serif; font-size: 1.05rem; font-weight: 600; color: var(--cafe-oscuro); }
-    .order-date { font-size: 0.8rem; color: var(--texto-suave); }
-
-    /* ── STATUS BADGES ── */
-    .status-badge { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.7rem; border-radius: 20px; font-size: 0.65rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
-    .status-badge::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-    .status-pending   { background: var(--amarillo-bg); color: var(--amarillo); border: 1px solid rgba(201,151,58,0.3); }
-    .status-confirmed { background: var(--azul-bg); color: var(--azul); border: 1px solid rgba(42,90,122,0.2); }
-    .status-preparing { background: rgba(150,90,200,0.1); color: #6A3A9A; border: 1px solid rgba(150,90,200,0.2); }
-    .status-route     { background: var(--azul-bg); color: var(--azul); border: 1px solid rgba(42,90,122,0.25); }
-    .status-delivered { background: var(--verde-bg); color: var(--verde); border: 1px solid rgba(91,140,90,0.25); }
-    .status-cancelled { background: var(--rojo-bg); color: var(--rojo); border: 1px solid rgba(176,80,80,0.25); }
-
-    /* ── ACTION BUTTONS ── */
-    .action-btn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--crema-borde); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--texto-suave); transition: all var(--t); }
-    .action-btn svg { width: 13px; height: 13px; }
-    .action-btn:hover { background: var(--crema-oscura); color: var(--cafe-oscuro); border-color: var(--dorado); }
-    .td-actions { display: flex; gap: 0.35rem; }
-
-    /* ── EMPTY ── */
-    .empty-state { text-align: center; padding: 5rem 2rem; }
-    .empty-icon { width: 72px; height: 72px; background: var(--crema-oscura); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1.5rem; }
-    .empty-icon svg { width: 32px; height: 32px; color: var(--texto-suave); }
-    .empty-state h3 { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-weight: 500; color: var(--cafe-oscuro); margin-bottom: 0.5rem; }
-    .empty-state p { font-size: 0.875rem; color: var(--texto-suave); }
-
-    /* ── MODAL ── */
-    .modal-overlay { position: fixed; inset: 0; background: rgba(28,14,8,0.55); backdrop-filter: blur(4px); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1.5rem; opacity: 0; pointer-events: none; transition: opacity var(--t); }
-    .modal-overlay.open { opacity: 1; pointer-events: all; }
-    .modal { background: var(--crema); border-radius: 20px; width: 100%; max-width: 480px; box-shadow: 0 24px 80px rgba(28,14,8,0.3); transform: translateY(16px) scale(0.98); transition: transform var(--t); }
-    .modal-overlay.open .modal { transform: translateY(0) scale(1); }
-    .modal-header { padding: 1.75rem 2rem 1.25rem; border-bottom: 1px solid var(--crema-borde); display: flex; align-items: center; justify-content: space-between; }
-    .modal-title { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-weight: 600; color: var(--cafe-oscuro); }
-    .modal-close { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--crema-borde); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--texto-suave); transition: all var(--t); }
-    .modal-close:hover { background: var(--crema-oscura); }
-    .modal-close svg { width: 16px; height: 16px; }
-    .modal-body { padding: 1.5rem 2rem 2rem; }
-    .detail-row { display: flex; justify-content: space-between; align-items: center; padding: 0.65rem 0; border-bottom: 1px solid var(--crema-borde); font-size: 0.875rem; }
-    .detail-row:last-of-type { border-bottom: none; }
-    .detail-label { color: var(--texto-suave); }
-    .detail-value { font-weight: 500; color: var(--cafe-oscuro); text-align: right; }
-    .form-group { margin-top: 1.25rem; }
-    .form-label { display: block; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-medio); margin-bottom: 0.45rem; }
-    .form-select { width: 100%; padding: 0.7rem 0.9rem; border: 1px solid var(--crema-borde); border-radius: 10px; background: white; font-family: 'Jost', sans-serif; font-size: 0.875rem; color: var(--texto-oscuro); transition: all var(--t); }
-    .form-select:focus { outline: none; border-color: var(--dorado); box-shadow: 0 0 0 3px rgba(201,151,58,0.12); }
-    .modal-footer { display: flex; gap: 0.75rem; justify-content: flex-end; padding-top: 1rem; border-top: 1px solid var(--crema-borde); margin-top: 1rem; }
-    .btn-primary { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.7rem 1.4rem; background: var(--cafe-oscuro); color: var(--dorado-claro); border: none; border-radius: 10px; font-family: 'Jost', sans-serif; font-size: 0.85rem; font-weight: 500; cursor: pointer; transition: all var(--t); }
-    .btn-primary svg { width: 16px; height: 16px; }
-    .btn-primary:hover { background: var(--cafe-medio); transform: translateY(-1px); }
-    .btn-secondary { padding: 0.65rem 1.2rem; border: 1px solid var(--crema-borde); border-radius: 10px; background: transparent; font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--texto-medio); cursor: pointer; transition: all var(--t); }
-    .btn-secondary:hover { background: var(--crema-oscura); }
-
-    /* ── TOAST ── */
-    .toast { position: fixed; bottom: 2rem; right: 2rem; background: var(--cafe-oscuro); color: var(--crema); padding: 0.85rem 1.25rem; border-radius: 12px; font-size: 0.85rem; box-shadow: 0 8px 32px rgba(28,14,8,0.25); display: flex; align-items: center; gap: 0.6rem; z-index: 400; transform: translateY(8px); opacity: 0; transition: all var(--t); pointer-events: none; }
-    .toast.show { transform: translateY(0); opacity: 1; }
-    .toast svg { width: 16px; height: 16px; color: var(--dorado); flex-shrink: 0; }
-
-    @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    html,body{min-height:100vh;font-family:'Jost',sans-serif;background:var(--crema);color:var(--texto);-webkit-font-smoothing:antialiased}
+    .layout{display:flex;min-height:100vh}
+    .sidebar{width:var(--sw);background:var(--cafe);position:fixed;top:0;left:0;bottom:0;z-index:200;display:flex;flex-direction:column;transition:transform var(--t)}
+    .sidebar::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 120% 60% at 50% -10%,rgba(201,151,58,.18) 0%,transparent 60%);pointer-events:none}
+    .sb-brand{padding:1.75rem 1.5rem 1.25rem;border-bottom:1px solid rgba(201,151,58,.18)}
+    .sb-logo{width:42px;height:42px;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;margin-bottom:.65rem}
+    .sb-brand h1{font-family:'Cormorant Garamond',serif;font-size:1.25rem;font-weight:600;color:var(--crema);line-height:1.2}
+    .sb-brand p{font-size:.65rem;letter-spacing:.18em;text-transform:uppercase;color:rgba(232,201,122,.7);margin-top:.2rem}
+    .sb-nav{flex:1;padding:1rem .75rem;overflow-y:auto;scrollbar-width:none}
+    .sb-nav::-webkit-scrollbar{display:none}
+    .nav-lbl{font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:rgba(201,151,58,.45);padding:.5rem 1rem .3rem}
+    .nav-item{display:flex;align-items:center;gap:.75rem;padding:.6rem 1rem;border-radius:10px;color:rgba(253,246,236,.55);text-decoration:none;font-size:.875rem;transition:all var(--t);margin-bottom:.1rem;position:relative}
+    .nav-item svg{width:17px;height:17px;flex-shrink:0;opacity:.7}
+    .nav-item:hover{background:rgba(201,151,58,.1);color:var(--dorado-claro)}
+    .nav-item.active{background:linear-gradient(135deg,rgba(201,151,58,.22),rgba(201,151,58,.08));color:var(--dorado-claro);font-weight:500}
+    .nav-item.active::before{content:'';position:absolute;left:0;top:20%;bottom:20%;width:3px;background:var(--dorado);border-radius:0 2px 2px 0}
+    .sb-footer{padding:.75rem .75rem 1.25rem;border-top:1px solid rgba(201,151,58,.12)}
+    .user-row{display:flex;align-items:center;gap:.65rem;padding:.55rem .75rem}
+    .user-av{width:32px;height:32px;background:linear-gradient(135deg,var(--dorado),var(--cafe-mid));border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Cormorant Garamond',serif;font-size:.9rem;font-weight:700;color:var(--crema);flex-shrink:0}
+    .user-name{font-size:.8rem;font-weight:500;color:var(--crema);line-height:1.2}
+    .user-role{font-size:.65rem;color:rgba(232,201,122,.65);text-transform:uppercase;letter-spacing:.1em}
+    .logout-btn{margin-top:.35rem;width:100%;padding:.45rem;border:1px solid rgba(201,151,58,.18);border-radius:8px;background:transparent;color:rgba(253,246,236,.45);font-family:'Jost',sans-serif;font-size:.75rem;cursor:pointer;transition:all var(--t)}
+    .logout-btn:hover{background:rgba(180,60,40,.15);color:#f87171;border-color:rgba(180,60,40,.35)}
+    .main{margin-left:var(--sw);flex:1;display:flex;flex-direction:column;min-width:0}
+    .topbar{height:60px;background:var(--white);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 2rem;gap:.75rem;position:sticky;top:0;z-index:100}
+    .menu-btn{display:none;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9px;border:1px solid var(--border);background:transparent;cursor:pointer;color:var(--cafe);flex-shrink:0;transition:background var(--t)}
+    .menu-btn:hover{background:var(--crema-o)}
+    .breadcrumb{font-size:.8rem;color:var(--texto-s);display:flex;align-items:center;gap:.4rem}
+    .breadcrumb a{color:var(--texto-s);text-decoration:none}
+    .breadcrumb strong{color:var(--texto);font-weight:500}
+    .content{padding:2rem 2rem 4rem;flex:1}
+    .page-header{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:1.5rem;flex-wrap:wrap}
+    .page-eyebrow{font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;color:var(--dorado);margin-bottom:.3rem}
+    .page-title{font-family:'Cormorant Garamond',serif;font-size:2rem;font-weight:700;color:var(--cafe);line-height:1.15}
+    .btn-new{display:inline-flex;align-items:center;gap:.5rem;padding:.65rem 1.25rem;background:var(--cafe);color:var(--crema);border:none;border-radius:10px;font-family:'Jost',sans-serif;font-size:.82rem;font-weight:500;cursor:pointer;transition:all var(--t)}
+    .btn-new:hover{background:var(--cafe-mid);transform:translateY(-1px)}
+    .stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1.75rem}
+    .stat-card{background:var(--white);border:1px solid var(--border);border-radius:12px;padding:1.1rem 1.25rem}
+    .stat-val{font-family:'Cormorant Garamond',serif;font-size:1.9rem;font-weight:700;color:var(--cafe);line-height:1}
+    .stat-lbl{font-size:.65rem;color:var(--texto-s);margin-top:.2rem;text-transform:uppercase;letter-spacing:.08em}
+    .toolbar{display:flex;align-items:center;gap:.75rem;margin-bottom:1.25rem;flex-wrap:wrap}
+    .search-wrap{position:relative;flex:1;min-width:180px}
+    .search-wrap input{width:100%;padding:.52rem .85rem .52rem 2.2rem;border:1px solid var(--border);border-radius:9px;background:var(--white);font-family:'Jost',sans-serif;font-size:.82rem;color:var(--texto);outline:none;transition:border-color var(--t)}
+    .search-wrap input:focus{border-color:var(--dorado)}
+    .search-icon{position:absolute;left:.65rem;top:50%;transform:translateY(-50%);color:var(--texto-s);pointer-events:none}
+    .filter-sel{padding:.52rem .85rem;border:1px solid var(--border);border-radius:9px;background:var(--white);font-family:'Jost',sans-serif;font-size:.82rem;color:var(--texto);outline:none;cursor:pointer}
+    .table-card{background:var(--white);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+    .tc-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+    table{width:100%;border-collapse:collapse}
+    th{padding:.65rem 1rem;text-align:left;font-size:.65rem;letter-spacing:.12em;text-transform:uppercase;color:var(--texto-s);border-bottom:1px solid var(--border);white-space:nowrap;background:var(--white)}
+    td{padding:.75rem 1rem;font-size:.82rem;border-bottom:1px solid rgba(232,213,188,.4);vertical-align:middle}
+    tr:last-child td{border-bottom:none}
+    tr:hover td{background:rgba(245,232,208,.25)}
+    .badge{display:inline-flex;align-items:center;gap:.3rem;padding:.2rem .65rem;border-radius:99px;font-size:.66rem;font-weight:600;white-space:nowrap}
+    .dot{width:5px;height:5px;border-radius:50%;flex-shrink:0}
+    .td-id{font-family:monospace;font-size:.75rem;color:var(--texto-s)}
+    .td-addr{max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.78rem;color:var(--texto-m)}
+    .td-acts{display:flex;gap:.35rem}
+    .act-btn{padding:.3rem .65rem;border-radius:7px;border:1px solid var(--border);background:transparent;font-family:'Jost',sans-serif;font-size:.72rem;cursor:pointer;transition:all var(--t);white-space:nowrap}
+    .act-btn:hover{border-color:var(--dorado);color:var(--dorado)}
+    .act-btn.danger:hover{border-color:#EF4444;color:#EF4444}
+    .empty-state{text-align:center;padding:4rem 2rem;color:var(--texto-s);font-size:.88rem}
+    .modal-back{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:300;backdrop-filter:blur(3px);align-items:center;justify-content:center;padding:1rem}
+    .modal-back.open{display:flex}
+    .modal-box{background:var(--white);border-radius:18px;width:100%;max-width:480px;max-height:90vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.18)}
+    .modal-head{padding:1.25rem 1.5rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--white);z-index:1}
+    .modal-title{font-family:'Cormorant Garamond',serif;font-size:1.15rem;font-weight:700;color:var(--cafe)}
+    .modal-close{width:30px;height:30px;border-radius:8px;border:1px solid var(--border);background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--texto-s);transition:all var(--t)}
+    .modal-close:hover{background:var(--crema-o)}
+    .modal-body{padding:1.25rem 1.5rem 1.5rem}
+    .fld{margin-bottom:.85rem}
+    .fld label{font-size:.72rem;font-weight:500;color:var(--texto-m);display:block;margin-bottom:.35rem}
+    .fld input,.fld select{width:100%;padding:.6rem .85rem;border:1px solid var(--border);border-radius:9px;font-family:'Jost',sans-serif;font-size:.85rem;color:var(--texto);background:var(--white);outline:none;transition:border-color var(--t)}
+    .fld input:focus,.fld select:focus{border-color:var(--dorado)}
+    .modal-actions{display:flex;gap:.75rem;padding-top:.5rem}
+    .btn-pri{flex:1;padding:.7rem;background:var(--cafe);color:var(--crema);border:none;border-radius:10px;font-family:'Jost',sans-serif;font-size:.85rem;font-weight:500;cursor:pointer;transition:all var(--t)}
+    .btn-pri:hover{background:var(--cafe-mid)}
+    .btn-sec{flex:1;padding:.7rem;background:transparent;color:var(--texto-m);border:1px solid var(--border);border-radius:10px;font-family:'Jost',sans-serif;font-size:.85rem;cursor:pointer;transition:all var(--t)}
+    .btn-sec:hover{border-color:var(--dorado);color:var(--dorado)}
+    .btn-danger{flex:1;padding:.7rem;background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA;border-radius:10px;font-family:'Jost',sans-serif;font-size:.85rem;cursor:pointer;transition:all var(--t)}
+    .btn-danger:hover{background:#FEE2E2}
+    .overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:150;backdrop-filter:blur(2px)}
+    .overlay.open{display:block}
+    @media(max-width:768px){
+      .sidebar{transform:translateX(-100%)}
+      .sidebar.open{transform:translateX(0)}
+      .main{margin-left:0}
+      .menu-btn{display:flex}
+      .topbar{padding:0 1rem}
+      .content{padding:1.25rem 1rem 3rem}
+      .page-title{font-size:1.5rem}
+      .stats-grid{grid-template-columns:repeat(2,1fr)}
+    }
+    @media(max-width:480px){
+      .stats-grid{gap:.6rem}
+      table{min-width:560px}
+      .modal-box{max-height:95vh}
+    }
   </style>
 </head>
 <body>
+<div class="overlay" id="overlay" onclick="closeSidebar()"></div>
 <div class="layout">
-  <aside class="sidebar">
-    <div class="sidebar-logo">
-      <div class="logo-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/><path d="M8 12c0-2.21 1.79-4 4-4s4 1.79 4 4" stroke-linecap="round"/><circle cx="12" cy="14" r="2" fill="currentColor" stroke="none"/></svg>
-      </div>
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-brand">
+      <div class="sb-logo">🥐</div>
       <h1>Panadería Milagro</h1>
-      <p>Artesanal desde 1985</p>
+      <p>Panel de administración</p>
     </div>
-    <nav class="sidebar-nav">
-      <div class="nav-label">Navegación</div>
+    <nav class="sb-nav">
+      <div class="nav-lbl">Navegación</div>
       <a href="/dashboard" class="nav-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-        Inicio
-      </a>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Inicio</a>
       <a href="/dashboard/orders" class="nav-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-        Pedidos
-      </a>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>Pedidos</a>
       <a href="/dashboard/products" class="nav-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-        Productos
-      </a>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>Productos</a>
       <a href="/dashboard/inventory" class="nav-item">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-        Inventario
-      </a>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z"/><path d="M16 21V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v16"/></svg>Inventario</a>
       <a href="/dashboard/deliveries" class="nav-item active">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
-        Entregas
-      </a>
-      {(role === 'admin' || role === 'empleado') && (
-        <a href="/dashboard/categories" class="nav-item">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/></svg>
-          Categorías
-        </a>
-      )}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas</a>
+      <a href="/dashboard/categories" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z"/></svg>Categorías</a>
+      <a href="/dashboard/users" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>Usuarios</a>
     </nav>
-    <div class="sidebar-footer">
-      <div class="user-card">
-        <div class="user-avatar">{firstName?.[0]?.toUpperCase()}</div>
+    <div class="sb-footer">
+      <div class="user-row">
+        <div class="user-av">{firstName?.[0]?.toUpperCase()}</div>
         <div>
           <div class="user-name">{profile?.full_name ?? user.email}</div>
           <div class="user-role">{role}</div>
         </div>
       </div>
-      <button class="logout-btn" id="logout-btn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
-        Cerrar sesión
-      </button>
+      <button class="logout-btn" onclick="logout()">Cerrar sesión</button>
     </div>
   </aside>
 
   <div class="main">
     <header class="topbar">
+      <button class="menu-btn" onclick="openSidebar()" aria-label="Menú">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
       <div class="breadcrumb">
-        <a href="/dashboard">Panadería Milagro</a>
-        <span>›</span>
-        <span>Entregas</span>
+        <a href="/dashboard">Panadería Milagro</a><span>›</span><strong>Entregas</strong>
       </div>
     </header>
 
     <main class="content">
       <div class="page-header">
         <div>
-          <p class="page-eyebrow">✦ Logística de envíos</p>
-          <h1 class="page-title">Entregas</h1>
+          <div class="page-eyebrow">Logística</div>
+          <div class="page-title">Entregas</div>
         </div>
+        <button class="btn-new" onclick="openCreate()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Nueva entrega
+        </button>
       </div>
 
-      <!-- STATS -->
       <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-icon gold">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-          </div>
-          <div class="stat-value">{allOrders.length}</div>
-          <div class="stat-label">Total pedidos</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon warm">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-          </div>
-          <div class="stat-value">{pending.length}</div>
-          <div class="stat-label">Pendientes</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon blue">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
-          </div>
-          <div class="stat-value">{inRoute.length}</div>
-          <div class="stat-label">En camino</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-icon green">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
-          </div>
-          <div class="stat-value">{delivered.length}</div>
-          <div class="stat-label">Entregados</div>
-        </div>
+        <div class="stat-card"><div class="stat-val">{totalD}</div><div class="stat-lbl">Total</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:#D97706">{asignado}</div><div class="stat-lbl">Asignadas</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:#2563EB">{enCamino}</div><div class="stat-lbl">En camino</div></div>
+        <div class="stat-card"><div class="stat-val" style="color:#15803D">{entregado}</div><div class="stat-lbl">Entregadas</div></div>
       </div>
 
-      <!-- TOOLBAR -->
       <div class="toolbar">
         <div class="search-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-          <input type="text" class="search-input" id="search-input" placeholder="Buscar pedido o cliente..." />
+          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          <input type="text" placeholder="Buscar repartidor o cliente..." oninput="filterRows(this.value)"/>
         </div>
-        <select class="filter-select" id="filter-status">
+        <select class="filter-sel" onchange="filterStatus(this.value)">
           <option value="">Todos los estados</option>
-          <option value="pending">Pendiente</option>
-          <option value="confirmed">Confirmado</option>
-          <option value="preparing">Preparando</option>
-          <option value="in_delivery">En camino</option>
-          <option value="delivered">Entregado</option>
-          <option value="cancelled">Cancelado</option>
+          <option value="asignado">Asignado</option>
+          <option value="en_camino">En camino</option>
+          <option value="entregado">Entregado</option>
         </select>
       </div>
 
-      <!-- TABLE -->
-      {allOrders.length === 0 ? (
-        <div class="empty-state">
-          <div class="empty-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
-          </div>
-          <h3>Sin entregas aún</h3>
-          <p>Los pedidos aparecerán aquí cuando se generen.</p>
-        </div>
-      ) : (
-        <div class="table-wrap">
-          <table class="del-table">
+      <div class="table-card">
+        <div class="tc-wrap">
+          <table>
             <thead>
               <tr>
-                <th>Pedido</th>
+                <th>ID</th>
                 <th>Cliente</th>
-                <th>Total</th>
+                <th>Dirección</th>
+                <th>Repartidor</th>
                 <th>Estado</th>
-                <th>Fecha</th>
-                {canEdit && <th>Acciones</th>}
+                <th>Estimado</th>
+                <th>Total</th>
+                <th>Acciones</th>
               </tr>
             </thead>
-            <tbody id="table-body">
-              {allOrders.map((order) => (
-                <tr
-                  data-id={order.id}
-                  data-status={order.status}
-                  data-client={order.profiles?.full_name ?? ''}
-                  data-total={order.total}
-                  data-date={order.created_at}
-                >
+            <tbody id="del-body">
+              {rows.length === 0 ? (
+                <tr><td colspan="8" class="empty-state">No hay entregas registradas</td></tr>
+              ) : rows.map((row: DeliveryRow) => (
+                <tr data-status={row.status} data-q={row.dataQ}>
+                  <td class="td-id">{row.shortId}</td>
+                  <td style="font-weight:500">{row.customerName}</td>
+                  <td class="td-addr" title={row.address ?? ''}>{row.address ?? '—'}</td>
+                  <td>{row.driver_name ?? '—'}</td>
                   <td>
-                    <span class="order-id">#{order.id.slice(0, 8).toUpperCase()}</span>
-                  </td>
-                  <td>
-                    <span class="client-name">{order.profiles?.full_name ?? 'Cliente'}</span>
-                  </td>
-                  <td>
-                    <span class="order-total">${Number(order.total ?? 0).toFixed(2)}</span>
-                  </td>
-                  <td>
-                    <span class={`status-badge ${statusClass[order.status] ?? 'status-pending'}`}>
-                      {statusLabel[order.status] ?? order.status}
+                    <span class="badge" style={"background:" + row.statusBg + ";color:" + row.statusColor}>
+                      <span class="dot" style={"background:" + row.statusColor}></span>
+                      {row.statusLabel}
                     </span>
                   </td>
+                  <td style="font-size:.78rem;color:var(--texto-s);white-space:nowrap">{row.estimatedStr}</td>
+                  <td style="font-weight:600">{row.orderTotal}</td>
                   <td>
-                    <span class="order-date">
-                      {new Date(order.created_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </span>
+                    <div class="td-acts">
+                      <button class="act-btn" onclick={"openEdit('" + row.id + "')"}>Editar</button>
+                      <button class="act-btn danger" onclick={"confirmDelete('" + row.id + "')"}>Eliminar</button>
+                    </div>
                   </td>
-                  {canEdit && (
-                    <td>
-                      <div class="td-actions">
-                        <button class="action-btn btn-update-status" title="Actualizar estado">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                        </button>
-                      </div>
-                    </td>
-                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      )}
+      </div>
     </main>
   </div>
 </div>
 
-<!-- MODAL ACTUALIZAR ESTADO -->
-<div class="modal-overlay" id="modal-overlay">
-  <div class="modal">
-    <div class="modal-header">
-      <h2 class="modal-title">Actualizar entrega</h2>
-      <button class="modal-close" id="modal-close">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-      </button>
+<!-- MODAL CREAR -->
+<div class="modal-back" id="modal-create">
+  <div class="modal-box">
+    <div class="modal-head">
+      <span class="modal-title">Nueva entrega</span>
+      <button class="modal-close" onclick="closeModal('modal-create')">✕</button>
     </div>
     <div class="modal-body">
-      <input type="hidden" id="editing-id" />
-      <div class="detail-row">
-        <span class="detail-label">Pedido</span>
-        <span class="detail-value" id="detail-id">—</span>
-      </div>
-      <div class="detail-row">
-        <span class="detail-label">Cliente</span>
-        <span class="detail-value" id="detail-client">—</span>
-      </div>
-      <div class="detail-row">
-        <span class="detail-label">Total</span>
-        <span class="detail-value" id="detail-total">—</span>
-      </div>
-      <div class="detail-row">
-        <span class="detail-label">Estado actual</span>
-        <span class="detail-value" id="detail-status">—</span>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="f-status">Nuevo estado</label>
-        <select class="form-select" id="f-status">
-          <option value="pending">Pendiente</option>
-          <option value="confirmed">Confirmado</option>
-          <option value="preparing">Preparando</option>
-          <option value="in_delivery">En camino</option>
-          <option value="delivered">Entregado</option>
-          <option value="cancelled">Cancelado</option>
+      <div class="fld">
+        <label>Pedido (opcional)</label>
+        <select id="c-order" onchange="autoFillAddress()">
+          <option value="">Sin pedido vinculado</option>
+          {orderOptions.map((o: OrderOption) => (
+            <option value={o.id} data-addr={o.delivery_address ?? ''}>
+              #{o.id.slice(-6).toUpperCase()} — {o.customerName} — ${Number(o.total).toFixed(2)}
+            </option>
+          ))}
         </select>
       </div>
-      <div class="modal-footer">
-        <button class="btn-secondary" id="modal-cancel">Cancelar</button>
-        <button class="btn-primary" id="btn-save">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
-          Guardar cambio
-        </button>
+      <div class="fld"><label>Dirección *</label><input type="text" id="c-addr" placeholder="Calle, número, colonia..."/></div>
+      <div class="fld"><label>Repartidor *</label><input type="text" id="c-driver" placeholder="Nombre del repartidor"/></div>
+      <div class="fld">
+        <label>Estado inicial</label>
+        <select id="c-status">
+          <option value="asignado">Asignado</option>
+          <option value="en_camino">En camino</option>
+        </select>
+      </div>
+      <div class="fld"><label>Tiempo estimado</label><input type="datetime-local" id="c-time"/></div>
+      <div class="modal-actions">
+        <button class="btn-sec" onclick="closeModal('modal-create')">Cancelar</button>
+        <button class="btn-pri" onclick="saveCreate()">Crear entrega</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- TOAST -->
-<div class="toast" id="toast">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
-  <span id="toast-msg">Actualizado</span>
+<!-- MODAL EDITAR -->
+<div class="modal-back" id="modal-edit">
+  <div class="modal-box">
+    <div class="modal-head">
+      <span class="modal-title">Editar entrega</span>
+      <button class="modal-close" onclick="closeModal('modal-edit')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="e-id"/>
+      <div class="fld"><label>Dirección</label><input type="text" id="e-addr"/></div>
+      <div class="fld"><label>Repartidor</label><input type="text" id="e-driver"/></div>
+      <div class="fld">
+        <label>Estado</label>
+        <select id="e-status">
+          <option value="asignado">Asignado</option>
+          <option value="en_camino">En camino</option>
+          <option value="entregado">Entregado</option>
+        </select>
+      </div>
+      <div class="fld"><label>Tiempo estimado</label><input type="datetime-local" id="e-time"/></div>
+      <div class="modal-actions">
+        <button class="btn-sec" onclick="closeModal('modal-edit')">Cancelar</button>
+        <button class="btn-pri" onclick="saveEdit()">Guardar</button>
+      </div>
+    </div>
+  </div>
 </div>
 
-<script define:vars={{ supabaseUrl: import.meta.env.PUBLIC_SUPABASE_URL, supabaseKey: import.meta.env.PUBLIC_SUPABASE_ANON_KEY }}>
-(async function() {
-  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-  const supabase = createClient(supabaseUrl, supabaseKey);
+<!-- MODAL ELIMINAR -->
+<div class="modal-back" id="modal-delete">
+  <div class="modal-box" style="max-width:400px">
+    <div class="modal-head">
+      <span class="modal-title">Eliminar entrega</span>
+      <button class="modal-close" onclick="closeModal('modal-delete')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:.88rem;color:var(--texto-m);margin-bottom:1.25rem">¿Confirmas eliminar esta entrega?</p>
+      <input type="hidden" id="del-id"/>
+      <div class="modal-actions">
+        <button class="btn-sec" onclick="closeModal('modal-delete')">Cancelar</button>
+        <button class="btn-danger" onclick="executeDelete()">Eliminar</button>
+      </div>
+    </div>
+  </div>
+</div>
 
-  const statusLabel = {
-    pending: 'Pendiente', confirmed: 'Confirmado', preparing: 'Preparando',
-    in_delivery: 'En camino', delivered: 'Entregado', cancelled: 'Cancelado',
-  };
+<script define:vars={{ rowsJson: rows, supaUrl: SUPA_URL, supaAnon: SUPA_ANON }}>
+const SB_URL  = supaUrl;
+const SB_ANON = supaAnon;
 
-  function showToast(msg, isError = false) {
-    var t = document.getElementById('toast');
-    document.getElementById('toast-msg').textContent = msg;
-    t.style.background = isError ? '#7A2A2A' : '';
-    t.classList.add('show');
-    setTimeout(() => t.classList.remove('show'), 3000);
-  }
-
-  document.getElementById('logout-btn')?.addEventListener('click', () => {
-    document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
-    document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
-    window.location.href = '/auth/login';
+window.openSidebar = function() {
+  document.getElementById('sidebar').classList.add('open');
+  document.getElementById('overlay').classList.add('open');
+};
+window.closeSidebar = function() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('overlay').classList.remove('open');
+};
+window.logout = function() {
+  document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
+  document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+  window.location.href = '/auth/login';
+};
+window.closeModal = function(id) {
+  document.getElementById(id).classList.remove('open');
+};
+window.filterRows = function(q) {
+  document.querySelectorAll('#del-body tr[data-q]').forEach(function(tr) {
+    tr.style.display = tr.dataset.q.includes(q.toLowerCase()) ? '' : 'none';
   });
-
-  // ── SEARCH & FILTER ──
-  function applyFilters() {
-    const q = document.getElementById('search-input').value.toLowerCase();
-    const status = document.getElementById('filter-status').value;
-    document.querySelectorAll('#table-body tr').forEach(row => {
-      const id = row.dataset.id?.toLowerCase() ?? '';
-      const client = (row.dataset.client ?? '').toLowerCase();
-      const rowStatus = row.dataset.status ?? '';
-      const matchQ = !q || id.includes(q) || client.includes(q);
-      const matchS = !status || rowStatus === status;
-      row.style.display = matchQ && matchS ? '' : 'none';
-    });
-  }
-  document.getElementById('search-input')?.addEventListener('input', applyFilters);
-  document.getElementById('filter-status')?.addEventListener('change', applyFilters);
-
-  // ── MODAL ──
-  const overlay = document.getElementById('modal-overlay');
-  function closeModal() { overlay.classList.remove('open'); }
-
-  document.addEventListener('click', e => {
-    const btn = e.target.closest('.btn-update-status');
-    if (!btn) return;
-    const row = btn.closest('tr');
-    if (!row) return;
-    document.getElementById('editing-id').value = row.dataset.id;
-    document.getElementById('detail-id').textContent = '#' + row.dataset.id.slice(0, 8).toUpperCase();
-    document.getElementById('detail-client').textContent = row.dataset.client || 'Cliente';
-    document.getElementById('detail-total').textContent = '$' + Number(row.dataset.total ?? 0).toFixed(2);
-    document.getElementById('detail-status').textContent = statusLabel[row.dataset.status] ?? row.dataset.status;
-    document.getElementById('f-status').value = row.dataset.status;
-    overlay.classList.add('open');
+};
+window.filterStatus = function(v) {
+  document.querySelectorAll('#del-body tr[data-status]').forEach(function(tr) {
+    tr.style.display = (!v || tr.dataset.status === v) ? '' : 'none';
   });
-
-  document.getElementById('modal-close')?.addEventListener('click', closeModal);
-  document.getElementById('modal-cancel')?.addEventListener('click', closeModal);
-  overlay?.addEventListener('click', e => { if (e.target === overlay) closeModal(); });
-
-  document.getElementById('btn-save')?.addEventListener('click', async () => {
-    const id = document.getElementById('editing-id').value;
-    const status = document.getElementById('f-status').value;
-    const { error } = await supabase.from('orders').update({ status }).eq('id', id);
-    if (error) { showToast('Error: ' + error.message, true); return; }
-    showToast('Estado actualizado ✓');
-    closeModal();
-    setTimeout(() => window.location.reload(), 800);
-  });
-})();
+};
+window.autoFillAddress = function() {
+  var sel = document.getElementById('c-order');
+  var opt = sel.options[sel.selectedIndex];
+  var addr = opt ? opt.dataset.addr : '';
+  if (addr) document.getElementById('c-addr').value = addr;
+};
+window.openCreate = function() {
+  document.getElementById('modal-create').classList.add('open');
+};
+window.openEdit = function(id) {
+  var row = rowsJson.find(function(r) { return r.id === id; });
+  if (!row) return;
+  document.getElementById('e-id').value = row.id;
+  document.getElementById('e-addr').value = row.address || '';
+  document.getElementById('e-driver').value = row.driver_name || '';
+  document.getElementById('e-status').value = row.status;
+  document.getElementById('e-time').value = row.estimated_time ? row.estimated_time.slice(0,16) : '';
+  document.getElementById('modal-edit').classList.add('open');
+};
+window.saveCreate = async function() {
+  var orderId = document.getElementById('c-order').value || null;
+  var addr    = document.getElementById('c-addr').value.trim();
+  var driver  = document.getElementById('c-driver').value.trim();
+  var status  = document.getElementById('c-status').value;
+  var time    = document.getElementById('c-time').value || null;
+  if (!addr || !driver) { alert('Dirección y repartidor son obligatorios.'); return; }
+  var { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm');
+  var sb = createClient(SB_URL, SB_ANON);
+  var { error } = await sb.from('deliveries').insert({ order_id: orderId, address: addr, driver_name: driver, status: status, estimated_time: time });
+  if (error) { alert('Error: ' + error.message); return; }
+  window.closeModal('modal-create');
+  window.location.reload();
+};
+window.saveEdit = async function() {
+  var id     = document.getElementById('e-id').value;
+  var addr   = document.getElementById('e-addr').value.trim();
+  var driver = document.getElementById('e-driver').value.trim();
+  var status = document.getElementById('e-status').value;
+  var time   = document.getElementById('e-time').value || null;
+  var { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm');
+  var sb = createClient(SB_URL, SB_ANON);
+  var payload = { address: addr || null, driver_name: driver || null, status: status, estimated_time: time };
+  if (status === 'entregado') { payload.delivered_at = new Date().toISOString(); }
+  var { error } = await sb.from('deliveries').update(payload).eq('id', id);
+  if (error) { alert('Error: ' + error.message); return; }
+  window.closeModal('modal-edit');
+  window.location.reload();
+};
+window.confirmDelete = function(id) {
+  document.getElementById('del-id').value = id;
+  document.getElementById('modal-delete').classList.add('open');
+};
+window.executeDelete = async function() {
+  var id = document.getElementById('del-id').value;
+  var { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm');
+  var sb = createClient(SB_URL, SB_ANON);
+  var { error } = await sb.from('deliveries').delete().eq('id', id);
+  if (error) { alert('Error: ' + error.message); return; }
+  window.closeModal('modal-delete');
+  window.location.reload();
+};
 </script>
 </body>
 </html>
