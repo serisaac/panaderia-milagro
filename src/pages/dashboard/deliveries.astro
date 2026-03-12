@@ -2,8 +2,8 @@
 // src/pages/dashboard/deliveries.astro
 import { createClient } from '@supabase/supabase-js';
 
-const SUPA_URL  = 'https://qjxhmgbumghawwdjtvmd.supabase.co';
-const SUPA_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI';
+const SUPA_URL  = import.meta.env.PUBLIC_SUPABASE_URL as string;
+const SUPA_ANON = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
 const supabase  = createClient(SUPA_URL, SUPA_ANON);
 
 const token = Astro.cookies.get('sb-access-token')?.value ?? '';
