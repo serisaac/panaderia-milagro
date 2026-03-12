@@ -430,22 +430,22 @@ function doLogout() {
   window.location.href = '/auth/login';
 }
 
-function filterOrders(status) {
+function filterOrders(status: any) {
   // Actualizar botones
-  document.querySelectorAll('.filter-btn').forEach(btn => {
+  document.querySelectorAll('.filter-btn').forEach((btn: any) => {
     btn.classList.toggle('active', btn.dataset.filter === status);
   });
 
   const cards = document.querySelectorAll('.order-card');
   let visible = 0;
-  cards.forEach(card => {
+  cards.forEach((card: any) => {
     const show = status === 'todos' || card.dataset.status === status;
     card.style.display = show ? '' : 'none';
     if (show) visible++;
   });
 
   const noFilter = document.getElementById('no-filter');
-  if (noFilter) noFilter.style.display = visible === 0 ? '' : 'none';
+  if (noFilter) (noFilter as any).style.display = visible === 0 ? '' : 'none';
 }
 </script>
 </body>
