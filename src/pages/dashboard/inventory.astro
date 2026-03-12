@@ -28,13 +28,26 @@ interface InvRow {
   name: string; imageUrl: string | null; dateStr: string;
 }
 
-const { data: raw, error: invError } = await supabase
-  .from('inventory').select('*, products(name, price, image_url)')
+const { data: inventoryRaw, error: invError } = await supabase
+  .from('inventory')
+  .select('id, product_id, stock, min_stock, updated_at')
   .order('updated_at', { ascending: false });
+
+const { data: productsRaw } = await Promise.resolve(
+  inventoryRaw && inventoryRaw.length > 0
+    ? supabase
+        .from('products')
+        .select('id, name, image_url')
+        .in('id', inventoryRaw.map((i: any) => i.product_id))
+    : { data: [] }
+);
 
 if (invError) console.error('Error al cargar inventario:', invError);
 
-const inventory: InvRow[] = (raw ?? []).map((item: any): InvRow => {
+const productsMap = new Map(productsRaw?.map((p: any) => [p.id, p]) ?? []);
+
+const inventory: InvRow[] = (inventoryRaw ?? []).map((item: any): InvRow => {
+  const product = productsMap.get(item.product_id);
   const pct       = item.min_stock > 0 ? Math.min((item.stock / (item.min_stock * 3)) * 100, 100) : 100;
   const statusKey = item.stock === 0 ? 'out' : item.stock <= item.min_stock ? 'low' : 'ok';
   return {
@@ -45,8 +58,8 @@ const inventory: InvRow[] = (raw ?? []).map((item: any): InvRow => {
     badgeBg:    statusKey === 'ok' ? '#F0FDF4' : statusKey === 'low' ? '#FEF3C7' : '#FEF2F2',
     badgeColor: statusKey === 'ok' ? '#15803D' : statusKey === 'low' ? '#D97706' : '#B91C1C',
     badgeLabel: statusKey === 'ok' ? '✓ Saludable' : statusKey === 'low' ? '⚠ Stock bajo' : '✗ Sin stock',
-    name: item.products?.name ?? 'Producto eliminado',
-    imageUrl: item.products?.image_url ?? null,
+    name: product?.name ?? 'Producto eliminado',
+    imageUrl: product?.image_url ?? null,
     dateStr: new Date(item.updated_at).toLocaleDateString('es-MX', { day:'numeric', month:'short' }),
   };
 });

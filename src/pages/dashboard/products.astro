@@ -28,10 +28,22 @@ interface Product {
 }
 interface Category { id: string; name: string; }
 
-const { data: rawProducts   } = await supabase.from('products').select('*, categories(name)').order('created_at', { ascending: false });
-const { data: rawCategories } = await supabase.from('categories').select('id, name').order('name');
+const [
+  { data: rawProducts },
+  { data: rawCategories },
+] = await Promise.all([
+  supabase.from('products')
+    .select('id, name, description, price, category_id, image_url, is_available, created_at')
+    .order('created_at', { ascending: false }),
+  supabase.from('categories').select('id, name').order('name'),
+]);
 
-const products:   Product[]  = (rawProducts   ?? []) as unknown as Product[];
+const categoriesMap = new Map(rawCategories?.map((c: any) => [c.id, c]) ?? []);
+
+const products: Product[] = (rawProducts ?? []).map((p: any) => ({
+  ...p,
+  categories: categoriesMap.get(p.category_id),
+}));
 const categories: Category[] = (rawCategories ?? []) as unknown as Category[];
 
 const totalProds     = products.length;

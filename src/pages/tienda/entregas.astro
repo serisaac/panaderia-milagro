@@ -2,8 +2,8 @@
 import { createClient } from '@supabase/supabase-js';
 
 const supabase = createClient(
-  'https://qjxhmgbumghawwdjtvmd.supabase.co',
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+  import.meta.env.PUBLIC_SUPABASE_URL as string,
+  import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string
 );
 
 const accessToken = Astro.cookies.get('sb-access-token')?.value;
@@ -25,28 +25,51 @@ if (profile?.role === 'admin' || profile?.role === 'empleado')
 
 const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0];
 
-// Entregas de órdenes del cliente con productos
-const { data: deliveries } = await supabase
-  .from('deliveries')
-  .select(`
-    *,
-    orders!inner (
-      id,
-      customer_id,
-      total,
-      status,
-      delivery_address,
-      created_at,
-      order_items (
-        quantity,
-        unit_price,
-        subtotal,
-        products ( name, image_url )
-      )
-    )
-  `)
-  .eq('orders.customer_id', user.id)
-  .order('estimated_time', { ascending: false });
+// Entregas de órdenes del cliente (optimizado)
+const [
+  { data: deliveriesData },
+  { data: ordersData },
+] = await Promise.all([
+  supabase
+    .from('deliveries')
+    .select('id, order_id, status, driver_name, address, estimated_time, delivered_at')
+    .order('estimated_time', { ascending: false }),
+  supabase
+    .from('orders')
+    .select('id, customer_id, total, status, delivery_address, created_at')
+    .eq('customer_id', user.id),
+]);
+
+// Filtrar entregas que pertenecen al usuario
+const userDeliveries = (deliveriesData ?? []).filter((d: any) =>
+  (ordersData ?? []).some((o: any) => o.id === d.order_id)
+);
+
+const orderIds = (ordersData ?? []).map((o: any) => o.id).filter(Boolean);
+const { data: orderItemsData } = await Promise.resolve(
+  orderIds.length > 0
+    ? supabase
+        .from('order_items')
+        .select('id, order_id, quantity, unit_price, product_id, products(name, image_url)')
+        .in('order_id', orderIds)
+    : { data: [] }
+);
+
+const itemsMap = new Map();
+orderItemsData?.forEach((item: any) => {
+  if (!itemsMap.has(item.order_id)) itemsMap.set(item.order_id, []);
+  itemsMap.get(item.order_id).push(item);
+});
+
+const ordersMap = new Map(ordersData?.map((o: any) => ({
+  ...o,
+  order_items: itemsMap.get(o.id) ?? [],
+})).map((o: any) => [o.id, o]) ?? []);
+
+const deliveries = userDeliveries.map((d: any) => ({
+  ...d,
+  orders: ordersMap.get(d.order_id),
+}));
 
 const deliveriesList = deliveries ?? [];
 
@@ -198,14 +221,71 @@ const STATUS_META: Record<string, { label: string; color: string; bg: string; bo
     .product-price { font-size: 0.875rem; font-weight: 600; color: var(--cafe-mid); white-space: nowrap; }
 
     /* RESPONSIVE */
-    @media (max-width: 640px) {
+    @media (max-width: 768px) {
+      .nav-inner { padding: 0 1rem; gap: 1rem; }
+      .nav-brand { flex-shrink: 0; }
       .nav-links { display: none; }
-      .page-title { font-size: 1.9rem; }
-      .info-row { grid-template-columns: 1fr; }
-      .card-header { flex-direction: column; gap: 0.75rem; }
-      .tl-dot { width: 30px; height: 30px; font-size: 0.8rem; }
-      .tl-step:not(:last-child)::after { top: 15px; }
-      .products-section, .timeline-wrap, .info-cell { padding-left: 1.25rem; padding-right: 1.25rem; }
+      .nav-greeting { display: none; }
+      .nav-right { gap: 0.5rem; }
+      .logout-btn-nav { font-size: 0.7rem; padding: 0.3rem 0.6rem; }
+      .main { padding: 2rem 1rem 3rem; }
+      .page-title { font-size: 1.8rem; }
+      .info-row { grid-template-columns: 1fr; gap: 1rem; }
+      .info-cell { padding: 1rem; }
+      .card-header { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
+      .status-badge { align-self: flex-start; }
+      .timeline-wrap { padding: 1.5rem 1.25rem; }
+      .tl-step { gap: 1rem; }
+      .tl-dot { width: 32px; height: 32px; font-size: 0.8rem; }
+      .tl-content { flex: 1; }
+      .tl-title { font-size: 0.85rem; }
+      .tl-time { font-size: 0.75rem; }
+      .products-section { padding: 1.5rem 1.25rem; }
+      .product-row { gap: 0.65rem; padding: 0.55rem 0; }
+      .product-thumb { width: 35px; height: 35px; }
+      .product-name { font-size: 0.8rem; }
+      .product-qty { font-size: 0.72rem; padding: 0.12rem 0.45rem; }
+      .product-price { font-size: 0.8rem; }
+    }
+
+    @media (max-width: 480px) {
+      .nav-inner { height: 56px; padding: 0 0.75rem; }
+      .nav-logo { width: 32px; height: 32px; font-size: 0.95rem; }
+      .nav-brand-name { display: none; }
+      .logout-btn-nav { font-size: 0.65rem; padding: 0.25rem 0.5rem; }
+      .main { padding: 1.5rem 0.75rem 2.5rem; max-width: 100%; }
+      .page-eyebrow { font-size: 0.65rem; margin-bottom: 0.25rem; }
+      .page-title { font-size: 1.5rem; margin-bottom: 0.5rem; }
+      .page-sub { font-size: 0.8rem; margin-bottom: 1.5rem; }
+      .info-row { gap: 0.75rem; }
+      .info-cell { padding: 0.85rem; border-radius: 12px; }
+      .info-label { font-size: 0.72rem; }
+      .info-value { font-size: 0.9rem; }
+      .card { border-radius: 12px; }
+      .card-header { padding: 1rem 0.85rem; flex-direction: column; align-items: flex-start; gap: 0.6rem; }
+      .order-id { font-size: 0.72rem; }
+      .order-date { font-size: 0.75rem; }
+      .status-badge { font-size: 0.7rem; padding: 0.25rem 0.6rem; gap: 0.3rem; }
+      .timeline-wrap { padding: 1.25rem 1rem 1.5rem; border-radius: 12px; }
+      .tl-step { gap: 0.8rem; margin-bottom: 1.25rem; }
+      .tl-dot { width: 28px; height: 28px; font-size: 0.75rem; min-width: 28px; }
+      .tl-step:not(:last-child)::after { top: 14px; left: 14px; }
+      .tl-content { flex: 1; min-width: 0; }
+      .tl-title { font-size: 0.8rem; }
+      .tl-time { font-size: 0.7rem; }
+      .products-section { padding: 1.25rem 1rem; border-radius: 12px; }
+      .products-section h3 { font-size: 0.95rem; margin-bottom: 0.85rem; }
+      .product-row { gap: 0.5rem; padding: 0.5rem 0; }
+      .product-thumb { width: 32px; height: 32px; border-radius: 6px; }
+      .product-thumb-ph { width: 32px; height: 32px; border-radius: 6px; font-size: 0.85rem; }
+      .product-name { font-size: 0.75rem; }
+      .product-qty { font-size: 0.68rem; padding: 0.1rem 0.4rem; }
+      .product-price { font-size: 0.75rem; }
+      .empty { border-radius: 12px; padding: 2.5rem 1rem; }
+      .empty-icon { font-size: 2rem; margin-bottom: 0.4rem; }
+      .empty-title { font-size: 1.2rem; }
+      .empty-text { font-size: 0.8rem; max-width: 280px; }
+      .btn-primary { font-size: 0.75rem; padding: 0.6rem 1.2rem; margin-top: 0.4rem; }
     }
   </style>
 </head>

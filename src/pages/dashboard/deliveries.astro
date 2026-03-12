@@ -59,10 +59,33 @@ interface OrderOption {
 }
 
 // ── Queries ──
-const { data: rawDeliveries } = await supabase
-  .from('deliveries')
-  .select('*, orders(total, profiles!orders_customer_id_fkey(full_name))')
-  .order('estimated_time', { ascending: true });
+const [
+  { data: rawDeliveries },
+  { data: ordersData },
+] = await Promise.all([
+  supabase
+    .from('deliveries')
+    .select('id, order_id, address, status, driver_name, estimated_time, delivered_at')
+    .order('estimated_time', { ascending: true }),
+  supabase
+    .from('orders')
+    .select('id, total, customer_id'),
+]);
+
+const { data: profilesData } = await Promise.resolve(
+  ordersData && ordersData.length > 0
+    ? supabase
+        .from('profiles')
+        .select('id, full_name')
+        .in('id', ordersData.map((o: any) => o.customer_id))
+    : { data: [] }
+);
+
+const profilesMap = new Map(profilesData?.map((p: any) => [p.id, p]) ?? []);
+const ordersMap = new Map(ordersData?.map((o: any) => ({
+  ...o,
+  customerName: profilesMap.get(o.customer_id)?.full_name ?? '—',
+})).map((o: any) => [o.id, o]) ?? []);
 
 function fmtDate(ts: string | null): string {
   if (!ts) return '—';
@@ -71,24 +94,27 @@ function fmtDate(ts: string | null): string {
   });
 }
 
-const rows: DeliveryRow[] = (rawDeliveries ?? []).map((d: any): DeliveryRow => ({
-  id:             d.id,
-  order_id:       d.order_id,
-  address:        d.address,
-  status:         d.status,
-  driver_name:    d.driver_name,
-  estimated_time: d.estimated_time,
-  delivered_at:   d.delivered_at,
-  customerName:   d.orders?.profiles?.full_name ?? 'Cliente',
-  orderTotal:     d.orders?.total != null ? '$' + Number(d.orders.total).toFixed(2) : '—',
-  estimatedStr:   fmtDate(d.estimated_time),
-  shortId:        d.id.slice(-6).toUpperCase(),
-  shortOrder:     d.order_id ? d.order_id.slice(-6).toUpperCase() : '—',
-  statusColor:    STATUS_COLOR[d.status] ?? '#6B7280',
-  statusBg:       STATUS_BG[d.status]    ?? '#F3F4F6',
-  statusLabel:    STATUS_LABEL[d.status] ?? d.status,
-  dataQ:          ((d.orders?.profiles?.full_name ?? '') + ' ' + (d.driver_name ?? '')).toLowerCase(),
-}));
+const rows: DeliveryRow[] = (rawDeliveries ?? []).map((d: any): DeliveryRow => {
+  const order = ordersMap.get(d.order_id);
+  return {
+    id:             d.id,
+    order_id:       d.order_id,
+    address:        d.address,
+    status:         d.status,
+    driver_name:    d.driver_name,
+    estimated_time: d.estimated_time,
+    delivered_at:   d.delivered_at,
+    customerName:   order?.customerName ?? 'Cliente',
+    orderTotal:     order?.total != null ? '$' + Number(order.total).toFixed(2) : '—',
+    estimatedStr:   fmtDate(d.estimated_time),
+    shortId:        d.id.slice(-6).toUpperCase(),
+    shortOrder:     d.order_id ? d.order_id.slice(-6).toUpperCase() : '—',
+    statusColor:    STATUS_COLOR[d.status] ?? '#6B7280',
+    statusBg:       STATUS_BG[d.status]    ?? '#F3F4F6',
+    statusLabel:    STATUS_LABEL[d.status] ?? d.status,
+    dataQ:          ((order?.customerName ?? '') + ' ' + (d.driver_name ?? '')).toLowerCase(),
+  };
+});
 
 const totalD    = rows.length;
 const asignado  = rows.filter(d => d.status === 'asignado').length;
@@ -98,16 +124,27 @@ const entregado = rows.filter(d => d.status === 'entregado').length;
 // Pedidos delivery activos para el modal de nueva entrega
 const { data: rawOrders } = await supabase
   .from('orders')
-  .select('id, profiles!orders_customer_id_fkey(full_name), total, delivery_address')
+  .select('id, total, delivery_address, customer_id')
   .eq('delivery_type', 'delivery')
   .not('status', 'in', '(entregado,cancelado)')
   .order('created_at', { ascending: false });
+
+const { data: rawOrderProfiles } = await Promise.resolve(
+  rawOrders && rawOrders.length > 0
+    ? supabase
+        .from('profiles')
+        .select('id, full_name')
+        .in('id', rawOrders.map((o: any) => o.customer_id))
+    : { data: [] }
+);
+
+const orderProfilesMap = new Map(rawOrderProfiles?.map((p: any) => [p.id, p]) ?? []);
 
 const orderOptions: OrderOption[] = (rawOrders ?? []).map((o: any): OrderOption => ({
   id:               o.id,
   total:            o.total,
   delivery_address: o.delivery_address,
-  customerName:     o.profiles?.full_name ?? 'Cliente',
+  customerName:     orderProfilesMap.get(o.customer_id)?.full_name ?? 'Cliente',
 }));
 ---
 <!DOCTYPE html>

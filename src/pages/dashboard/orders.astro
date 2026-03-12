@@ -30,13 +30,31 @@ interface Employee { id: string; full_name: string; role: string; }
 
 const { data: rawOrders } = await supabase
   .from('orders')
-  .select('*, profiles!orders_customer_id_fkey(full_name), employee:profiles!orders_employee_id_fkey(full_name)')
+  .select('id, status, delivery_type, total, created_at, notes, delivery_address, employee_id, customer_id')
   .order('created_at', { ascending: false });
 
 const { data: rawEmployees } = await supabase
   .from('profiles').select('id, full_name, role').in('role', ['admin', 'empleado']).order('full_name');
 
-const orders: Order[]       = ((rawOrders ?? []) as unknown[]).map((o: unknown) => o as Order);
+// Obtener perfiles de clientes solo para las órdenes cargadas
+const customerIds = (rawOrders ?? []).map((o: any) => o.customer_id).filter(Boolean);
+const employeeIds = (rawOrders ?? []).filter((o: any) => o.employee_id).map((o: any) => o.employee_id);
+const allRelatedIds = [...new Set([...customerIds, ...employeeIds])];
+
+const { data: relatedProfiles } = await Promise.resolve(
+  allRelatedIds.length > 0
+    ? supabase.from('profiles').select('id, full_name').in('id', allRelatedIds)
+    : { data: [] }
+);
+
+const profilesMap = new Map(relatedProfiles?.map((p: any) => [p.id, p]) ?? []);
+
+const orders: Order[] = ((rawOrders ?? []) as unknown[]).map((o: any) => ({
+  ...o,
+  profiles: profilesMap.get(o.customer_id),
+  employee: profilesMap.get(o.employee_id),
+}));
+
 const employees: Employee[] = (rawEmployees ?? []) as Employee[];
 
 const firstName = (profile?.full_name ?? user.email ?? '').split(' ')[0];

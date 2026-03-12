@@ -23,16 +23,19 @@ if (role === 'cliente') return Astro.redirect('/tienda');
 
 const firstName = profile?.full_name?.split(' ')[0] ?? user.email?.split('@')[0];
 
-// Categorías con conteo de productos
-const { data: categories } = await supabase
-  .from('categories')
-  .select('id, name, description, created_at')
-  .order('name');
-
-// Conteo de productos por categoría
-const { data: productCounts } = await supabase
-  .from('products')
-  .select('category_id');
+// Categorías y conteo de productos en paralelo
+const [
+  { data: categories },
+  { data: productCounts },
+] = await Promise.all([
+  supabase
+    .from('categories')
+    .select('id, name, description, created_at')
+    .order('name'),
+  supabase
+    .from('products')
+    .select('category_id'),
+]);
 
 const countMap: Record<string, number> = {};
 for (const p of productCounts ?? []) {

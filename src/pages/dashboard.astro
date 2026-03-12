@@ -23,46 +23,45 @@ if (profile?.role === 'cliente') return Astro.redirect('/tienda');
 const [
   { count: totalOrders },
   { count: pendingOrders },
-  { data: products },
   { data: recentOrders },
   { data: deliveries },
+  { data: products },
+  { data: categoriesData },
 ] = await Promise.all([
-  supabase.from('orders').select('*', { count: 'exact', head: true }),
-  supabase.from('orders').select('*', { count: 'exact', head: true }).eq('status', 'pendiente'),
-  supabase.from('products').select('id, name, price, is_available, image_url, category_id').order('name'),
+  supabase.from('orders').select('id', { count: 'exact', head: true }),
+  supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'pendiente'),
   supabase.from('orders')
-    .select('id, status, delivery_type, total, created_at, customer_id')
+    .select('id, status, total, created_at, customer_id')
     .order('created_at', { ascending: false })
     .limit(8),
   supabase.from('deliveries')
     .select('id, status, driver_name, address, order_id')
     .order('id', { ascending: false })
     .limit(6),
+  supabase.from('products')
+    .select('id, name, price, is_available, image_url, category_id')
+    .eq('is_available', true)
+    .limit(12),
+  supabase.from('categories').select('id, name'),
 ]);
 
-// ── Obtener datos relacionados adicionales ────────────────────────────────────
+// ── Obtener datos relacionados (paralelizado) ────────────────────────────────────
+const customerIds = ((recentOrders as any[]) ?? []).map((o: any) => o.customer_id).filter(Boolean);
 const orderIds = ((recentOrders as any[]) ?? []).map((o: any) => o.id);
-const deliveryOrderIds = ((deliveries as any[]) ?? []).map((d: any) => d.order_id);
-const allOrderIds = [...new Set([...orderIds, ...deliveryOrderIds])];
 
-const { data: profilesData } = await supabase
-  .from('profiles')
-  .select('id, full_name')
-  .in('id', (recentOrders as any[])?.map((o: any) => o.customer_id) ?? []);
-
-const { data: ordersData } = await supabase
-  .from('orders')
-  .select('id, total')
-  .in('id', deliveryOrderIds);
-
-const { data: orderItemsData } = await supabase
-  .from('order_items')
-  .select('order_id, quantity, product_id, products(name)')
-  .in('order_id', orderIds);
-
-const { data: categoriesData } = await supabase
-  .from('categories')
-  .select('id, name');
+const [
+  { data: profilesData },
+  { data: orderItemsData },
+  { data: ordersData },
+] = await Promise.all([
+  customerIds.length > 0
+    ? supabase.from('profiles').select('id, full_name').in('id', customerIds)
+    : Promise.resolve({ data: [] }),
+  orderIds.length > 0
+    ? supabase.from('order_items').select('order_id, quantity, products(name)').in('order_id', orderIds)
+    : Promise.resolve({ data: [] }),
+  supabase.from('orders').select('id, total').in('id', ((deliveries as any[]) ?? []).map((d: any) => d.order_id).filter(Boolean)),
+]);
 
 // Map para acceso rápido
 const profilesMap = new Map(profilesData?.map((p: any) => [p.id, p]) ?? []);

@@ -1,10 +1,10 @@
 ---
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL  = 'https://qjxhmgbumghawwdjtvmd.supabase.co';
-const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI';
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON);
+const supabase = createClient(
+  import.meta.env.PUBLIC_SUPABASE_URL as string,
+  import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string
+);
 
 const accessToken  = Astro.cookies.get('sb-access-token')?.value;
 const refreshToken = Astro.cookies.get('sb-refresh-token')?.value;
@@ -26,18 +26,33 @@ const { data: profile } = await supabase
 if (profile?.role === 'admin' || profile?.role === 'empleado')
   return Astro.redirect('/dashboard');
 
-// Traer pedidos con items y productos
-const { data: orders } = await supabase
+// Traer pedidos con items (optimizado)
+const { data: ordersData } = await supabase
   .from('orders')
-  .select(`
-    id, status, delivery_type, delivery_address, total, notes, created_at,
-    order_items (
-      id, quantity, unit_price,
-      products ( name, image_url )
-    )
-  `)
+  .select('id, status, delivery_type, delivery_address, total, notes, created_at')
   .eq('customer_id', user.id)
   .order('created_at', { ascending: false });
+
+const orderIds = (ordersData ?? []).map((o: any) => o.id).filter(Boolean);
+const { data: orderItems } = await Promise.resolve(
+  orderIds.length > 0
+    ? supabase
+        .from('order_items')
+        .select('id, order_id, quantity, unit_price, product_id, products(name, image_url)')
+        .in('order_id', orderIds)
+    : { data: [] }
+);
+
+const itemsMap = new Map();
+orderItems?.forEach((item: any) => {
+  if (!itemsMap.has(item.order_id)) itemsMap.set(item.order_id, []);
+  itemsMap.get(item.order_id).push(item);
+});
+
+const orders = (ordersData ?? []).map((o: any) => ({
+  ...o,
+  order_items: itemsMap.get(o.id) ?? [],
+}));
 
 const firstName = (profile?.full_name ?? user.email ?? '').split(' ')[0];
 
@@ -182,6 +197,87 @@ const STATUS_BG: Record<string, string> = {
     /* No results filter */
     .no-filter { text-align: center; padding: 2.5rem 1rem; color: var(--texto-s); font-size: 0.875rem; }
     .no-filter strong { display: block; font-family: 'Cormorant Garamond', serif; font-size: 1.2rem; color: var(--cafe); margin-bottom: 0.25rem; }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 768px) {
+      .nav-inner { padding: 0 1rem; gap: 1rem; }
+      .nav-brand { flex-shrink: 0; }
+      .nav-links { display: none; }
+      .nav-greeting { display: none; }
+      .nav-right { gap: 0.5rem; }
+      .logout-btn-nav { font-size: 0.7rem; padding: 0.3rem 0.6rem; }
+      .main { padding: 2rem 1rem 3rem; }
+      .page-title { font-size: 1.8rem; }
+      .filters { gap: 0.4rem; margin-bottom: 1.25rem; }
+      .filter-btn { font-size: 0.72rem; padding: 0.32rem 0.8rem; }
+      .order-card { border-radius: 16px; }
+      .order-header { padding: 0.9rem 1rem; gap: 0.75rem; }
+      .order-id { font-size: 0.7rem; }
+      .order-date { font-size: 0.75rem; }
+      .order-badge { font-size: 0.65rem; padding: 0.25rem 0.7rem; }
+      .delivery-tag { font-size: 0.65rem; padding: 0.2rem 0.5rem; }
+      .order-items { padding: 0.8rem 1rem; gap: 0.5rem; }
+      .item-thumb { width: 40px; height: 40px; }
+      .item-name { font-size: 0.8rem; }
+      .item-qty { font-size: 0.7rem; }
+      .item-price { font-size: 0.8rem; }
+      .more-items { font-size: 0.7rem; padding-left: 1rem; padding-right: 1rem; }
+      .order-footer { padding: 0.8rem 1rem; gap: 0.75rem; flex-direction: column; align-items: flex-start; }
+      .order-notes { max-width: none; font-size: 0.75rem; }
+      .order-total-label { font-size: 0.68rem; }
+      .order-total { font-size: 1.2rem; }
+      .order-address { padding: 0.5rem 1rem; gap: 0.35rem; }
+      .order-address svg { width: 12px; height: 12px; }
+      .order-address-text { font-size: 0.75rem; }
+      .empty { padding: 3rem 1.5rem; }
+      .empty-icon { font-size: 2.5rem; }
+      .empty-title { font-size: 1.3rem; }
+      .btn-primary { font-size: 0.8rem; padding: 0.65rem 1.5rem; }
+    }
+
+    @media (max-width: 480px) {
+      .nav-inner { height: 56px; padding: 0 0.75rem; }
+      .nav-logo { width: 32px; height: 32px; font-size: 0.95rem; }
+      .nav-brand-name { display: none; }
+      .logout-btn-nav { font-size: 0.65rem; padding: 0.25rem 0.5rem; }
+      .main { padding: 1.5rem 0.75rem 2.5rem; max-width: 100%; }
+      .page-eyebrow { font-size: 0.65rem; margin-bottom: 0.25rem; }
+      .page-title { font-size: 1.5rem; margin-bottom: 0.35rem; }
+      .page-sub { font-size: 0.8rem; margin-bottom: 1.5rem; }
+      .filters { gap: 0.35rem; margin-bottom: 1rem; }
+      .filter-btn { font-size: 0.68rem; padding: 0.28rem 0.7rem; }
+      .orders-list { gap: 0.95rem; }
+      .order-card { border-radius: 12px; }
+      .order-header { padding: 0.8rem 0.75rem; gap: 0.5rem; }
+      .order-id { font-size: 0.68rem; }
+      .order-date { font-size: 0.72rem; }
+      .order-header-right { gap: 0.5rem; }
+      .order-badge { font-size: 0.6rem; padding: 0.2rem 0.6rem; }
+      .delivery-tag { font-size: 0.6rem; padding: 0.18rem 0.45rem; }
+      .order-items { padding: 0.65rem 0.75rem; gap: 0.45rem; }
+      .order-item { gap: 0.6rem; }
+      .item-thumb { width: 38px; height: 38px; border-radius: 8px; }
+      .item-info { min-width: 0; }
+      .item-name { font-size: 0.75rem; }
+      .item-qty { font-size: 0.68rem; }
+      .item-price { font-size: 0.75rem; }
+      .more-items { font-size: 0.68rem; padding: 0 0.75rem; margin-top: 0.25rem; }
+      .order-footer { padding: 0.75rem 0.75rem; gap: 0.5rem; flex-direction: column; align-items: flex-start; }
+      .order-notes { max-width: 100%; font-size: 0.72rem; white-space: normal; }
+      .order-total-wrap { flex-direction: column; gap: 0.2rem; }
+      .order-total-label { font-size: 0.65rem; }
+      .order-total { font-size: 1.1rem; }
+      .order-address { padding: 0.45rem 0.75rem; gap: 0.3rem; }
+      .order-address svg { width: 11px; height: 11px; margin-top: 1px; }
+      .order-address-text { font-size: 0.72rem; }
+      .empty { border-radius: 16px; padding: 2.5rem 1rem; }
+      .empty-icon { font-size: 2rem; margin-bottom: 0.4rem; }
+      .empty-title { font-size: 1.2rem; }
+      .empty-text { font-size: 0.8rem; max-width: 280px; }
+      .btn-primary { font-size: 0.75rem; padding: 0.6rem 1.2rem; margin-top: 0.4rem; }
+      .no-filter { padding: 2rem 0.75rem; font-size: 0.8rem; }
+      .no-filter strong { font-size: 1.1rem; margin-bottom: 0.2rem; }
+    }
   </style>
 </head>
 <body>
