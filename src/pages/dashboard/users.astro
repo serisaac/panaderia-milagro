@@ -438,17 +438,18 @@ const SUPABASE_KEY = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
 </div>
 
 <script define:vars={{ SUPABASE_URL, SUPABASE_KEY, CURRENT_USER_ID: user.id }}>
-(async () => {
+(async function() {
   const sbModule = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
   const sb = sbModule.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  let toastTimer = null;
+  var toastTimer = null;
   let pendingDelId = null;
 
-  function toast(msg, err = false) {
-    const t  = document.getElementById('toast');
-    const m  = document.getElementById('toast-msg');
-    const ic = document.getElementById('toast-icon');
+  function toast(msg, err) {
+    err = err || false;
+    var t  = document.getElementById('toast');
+    var m  = document.getElementById('toast-msg');
+    var ic = document.getElementById('toast-icon');
     if (!t || !m || !ic) return;
     m.textContent = msg;
     t.style.background = err ? '#7A2A2A' : '';
