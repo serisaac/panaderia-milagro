@@ -29,16 +29,45 @@ const [
 ] = await Promise.all([
   supabase.from('orders').select('*', { count: 'exact', head: true }),
   supabase.from('orders').select('*', { count: 'exact', head: true }).eq('status', 'pendiente'),
-  supabase.from('products').select('id, name, price, is_available, image_url, categories(name)').order('name'),
+  supabase.from('products').select('id, name, price, is_available, image_url, category_id').order('name'),
   supabase.from('orders')
-    .select('id, status, delivery_type, total, created_at, profiles!orders_customer_id_fkey(full_name), order_items(quantity, products(name))')
+    .select('id, status, delivery_type, total, created_at, customer_id')
     .order('created_at', { ascending: false })
     .limit(8),
   supabase.from('deliveries')
-    .select('id, status, driver_name, address, orders(id, total, profiles!orders_customer_id_fkey(full_name))')
+    .select('id, status, driver_name, address, order_id')
     .order('id', { ascending: false })
     .limit(6),
 ]);
+
+// ── Obtener datos relacionados adicionales ────────────────────────────────────
+const orderIds = ((recentOrders as any[]) ?? []).map((o: any) => o.id);
+const deliveryOrderIds = ((deliveries as any[]) ?? []).map((d: any) => d.order_id);
+const allOrderIds = [...new Set([...orderIds, ...deliveryOrderIds])];
+
+const { data: profilesData } = await supabase
+  .from('profiles')
+  .select('id, full_name')
+  .in('id', (recentOrders as any[])?.map((o: any) => o.customer_id) ?? []);
+
+const { data: ordersData } = await supabase
+  .from('orders')
+  .select('id, total')
+  .in('id', deliveryOrderIds);
+
+const { data: orderItemsData } = await supabase
+  .from('order_items')
+  .select('order_id, quantity, product_id, products(name)')
+  .in('order_id', orderIds);
+
+const { data: categoriesData } = await supabase
+  .from('categories')
+  .select('id, name');
+
+// Map para acceso rápido
+const profilesMap = new Map(profilesData?.map((p: any) => [p.id, p]) ?? []);
+const ordersMap = new Map(ordersData?.map((o: any) => [o.id, o]) ?? []);
+const categoriesMap = new Map(categoriesData?.map((c: any) => [c.id, c]) ?? []);
 
 const activeProducts  = (products as any[])?.filter((p: any) => p.is_available).length ?? 0;
 const todayDeliveries = (deliveries as any[])?.filter((d: any) => d.status !== 'entregado').length ?? 0;
@@ -335,11 +364,12 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
               </tr>
             </thead>
             <tbody>
-              {recentOrders && recentOrders.length > 0 ? recentOrders.map((o: any) => {
-                const items = o.order_items ?? [];
-                const firstItem = items[0]?.products?.name ?? '—';
-                const itemSummary = items.length > 1 ? firstItem + ' +' + (items.length - 1) : firstItem;
-                const customer = (o.profiles as any)?.full_name ?? 'Cliente';
+              {recentOrders && recentOrders.length > 0 ? (recentOrders as any[]).map((o: any) => {
+                const itemsForOrder = ((orderItemsData as any[]) ?? []).filter((oi: any) => oi.order_id === o.id);
+                const firstItem = itemsForOrder[0]?.products?.name ?? '—';
+                const itemSummary = itemsForOrder.length > 1 ? firstItem + ' +' + (itemsForOrder.length - 1) : firstItem;
+                const profile = profilesMap.get(o.customer_id);
+                const customer = profile?.full_name ?? 'Cliente';
                 const color = STATUS_COLOR[o.status] ?? '#6B7280';
                 const bg    = STATUS_BG[o.status]    ?? '#F3F4F6';
                 const label = STATUS_LABEL[o.status]  ?? o.status;
@@ -379,23 +409,26 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
               </tr>
             </thead>
             <tbody>
-              {products && products.length > 0 ? products.slice(0, 8).map((p: any) => (
-                <tr>
-                  <td style="width:50px;padding-right:0">
-                    {p.image_url
-                      ? <img class="prod-img" src={p.image_url} alt={p.name}/>
-                      : <div class="prod-img-placeholder">🍞</div>
-                    }
-                  </td>
-                  <td><div class="prod-name">{p.name}</div></td>
-                  <td><div class="prod-cat">{(p.categories as any)?.name ?? '—'}</div></td>
-                  <td><span class="amount">{fmtCurrency(p.price)}</span></td>
-                  <td>
-                    <span class="avail-dot" style={'background:' + (p.is_available ? '#15803D' : '#B91C1C')}></span>
-                    {' '}{p.is_available ? 'Sí' : 'No'}
-                  </td>
-                </tr>
-              )) : (
+              {products && products.length > 0 ? (products as any[]).slice(0, 8).map((p: any) => {
+                const category = categoriesMap.get(p.category_id);
+                return (
+                  <tr>
+                    <td style="width:50px;padding-right:0">
+                      {p.image_url
+                        ? <img class="prod-img" src={p.image_url} alt={p.name}/>
+                        : <div class="prod-img-placeholder">🍞</div>
+                      }
+                    </td>
+                    <td><div class="prod-name">{p.name}</div></td>
+                    <td><div class="prod-cat">{category?.name ?? '—'}</div></td>
+                    <td><span class="amount">{fmtCurrency(p.price)}</span></td>
+                    <td>
+                      <span class="avail-dot" style={'background:' + (p.is_available ? '#15803D' : '#B91C1C')}></span>
+                      {' '}{p.is_available ? 'Sí' : 'No'}
+                    </td>
+                  </tr>
+                );
+              }) : (
                 <tr class="empty-row"><td colspan="5">Sin productos registrados</td></tr>
               )}
             </tbody>
@@ -417,15 +450,21 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
               </tr>
             </thead>
             <tbody>
-              {deliveries && deliveries.length > 0 ? deliveries.map((d: any) => {
-                const order    = d.orders as any;
-                const customer = order?.profiles?.full_name ?? '—';
+              {deliveries && deliveries.length > 0 ? (deliveries as any[]).map((d: any) => {
+                const order = ordersMap.get(d.order_id);
+                let customer = '—';
+                // Buscar el cliente en el mapa basado en los pedidos recientes
+                const recentOrder = ((recentOrders as any[]) ?? []).find((ro: any) => ro.id === d.order_id);
+                if (recentOrder) {
+                  const profile = profilesMap.get(recentOrder.customer_id);
+                  customer = profile?.full_name ?? '—';
+                }
                 const color = DELIVERY_COLOR[d.status] ?? '#6B7280';
                 const bg    = DELIVERY_BG[d.status]    ?? '#F3F4F6';
                 const label = d.status === 'en_camino' ? 'En camino' : d.status === 'asignado' ? 'Asignado' : 'Entregado';
                 return (
                   <tr>
-                    <td><span class="order-id">#{order ? shortId(order.id) : '—'}</span></td>
+                    <td><span class="order-id">#{shortId(d.order_id ?? '—')}</span></td>
                     <td><span class="customer-name">{customer}</span></td>
                     <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{d.address ?? '—'}</td>
                     <td>{d.driver_name ?? <span style="color:var(--texto-s);font-style:italic">Sin asignar</span>}</td>
