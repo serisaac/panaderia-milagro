@@ -1,0 +1,507 @@
+---
+// src/pages/empleado/index.astro
+import { createClient } from '@supabase/supabase-js';
+
+const SUPA_URL  = 'https://qjxhmgbumghawwdjtvmd.supabase.co';
+const SUPA_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI';
+
+const token = Astro.cookies.get('sb-access-token')?.value ?? '';
+if (!token) return Astro.redirect('/auth/login');
+const supabase = createClient(SUPA_URL, SUPA_ANON);
+const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
+if (authErr || !user) return Astro.redirect('/auth/login');
+
+const { data: profileData } = await supabase
+  .from('profiles').select('full_name, role').eq('id', user.id).maybeSingle();
+const profile = profileData ?? { full_name: null, role: 'cliente' };
+if (profile.role === 'cliente') return Astro.redirect('/tienda');
+
+interface Order {
+  id: string; status: string; delivery_type: string;
+  total: number; created_at: string; notes: string | null;
+  delivery_address: string | null; employee_id: string | null;
+  profiles?: { full_name: string | null } | null;
+  order_items?: { quantity: number; unit_price: number; products?: { name: string } | null }[];
+}
+
+const { data: rawOrders } = await supabase
+  .from('orders')
+  .select('*, profiles!orders_customer_id_fkey(full_name), order_items(quantity, unit_price, products(name))')
+  .order('created_at', { ascending: false });
+
+const orders: Order[] = ((rawOrders ?? []) as unknown[]).map(o => o as Order);
+
+const firstName = profile.full_name?.split(' ')[0] || user.email?.split('@')[0] || 'Empleado';
+
+const pendiente  = orders.filter(o => o.status === 'pendiente').length;
+const preparando = orders.filter(o => o.status === 'preparando').length;
+const listo      = orders.filter(o => o.status === 'listo').length;
+const entregado  = orders.filter(o => o.status === 'entregado').length;
+
+const SL: Record<string,string> = { pendiente:'Pendiente', preparando:'En preparación', listo:'Listo', entregado:'Entregado', cancelado:'Cancelado' };
+const SC: Record<string,string> = { pendiente:'#D97706', preparando:'#2563EB', listo:'#7C3AED', entregado:'#15803D', cancelado:'#B91C1C' };
+const SB: Record<string,string> = { pendiente:'#FEF3C7', preparando:'#EFF6FF', listo:'#F5F3FF', entregado:'#F0FDF4', cancelado:'#FEF2F2' };
+const nextStatus: Record<string,string> = { pendiente:'preparando', preparando:'listo', listo:'entregado' };
+const nextLabel: Record<string,string>  = { pendiente:'▶ Iniciar preparación', preparando:'✓ Marcar listo', listo:'🚀 Marcar entregado' };
+
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString('es-MX', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+function shortId(id: string) { return id.slice(0,8).toUpperCase(); }
+---
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Pedidos — Panadería Milagro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --cafe:#2C1810;--cafe-mid:#5C3317;
+      --dorado:#C9973A;--dorado-claro:#E8C97A;
+      --crema:#FDF6EC;--crema-o:#F5E8D0;--crema-b:#EDD9B0;
+      --texto:#1A0F08;--texto-m:#5C3D1E;--texto-s:#9B7B4A;
+      --white:#FFFDF8;--t:0.22s cubic-bezier(0.4,0,0.2,1);
+    }
+    html,body{min-height:100vh;font-family:'Jost',sans-serif;background:#F4EDE3;color:var(--texto);-webkit-font-smoothing:antialiased}
+
+    /* ── NAV OSCURO ── */
+    .nav{background:var(--cafe);border-bottom:1px solid rgba(201,151,58,.15);position:sticky;top:0;z-index:100;height:60px}
+    .nav-inner{max-width:1300px;margin:0 auto;padding:0 1.5rem;height:100%;display:flex;align-items:center;justify-content:space-between;gap:1rem}
+    .nav-brand{display:flex;align-items:center;gap:.65rem;text-decoration:none}
+    .nav-logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0}
+    .nav-name{font-family:'Cormorant Garamond',serif;font-size:1.1rem;font-weight:600;color:var(--crema);letter-spacing:.01em}
+    .nav-links{display:flex;align-items:center;gap:.25rem}
+    .nav-link{display:flex;align-items:center;gap:.4rem;padding:.45rem .9rem;border-radius:8px;font-size:.82rem;font-weight:500;color:rgba(253,246,236,.65);text-decoration:none;transition:all var(--t);white-space:nowrap}
+    .nav-link svg{width:15px;height:15px;flex-shrink:0}
+    .nav-link:hover{background:rgba(201,151,58,.12);color:var(--dorado-claro)}
+    .nav-link.active{background:rgba(201,151,58,.18);color:var(--dorado-claro);border-left:2px solid var(--dorado)}
+    .nav-right{display:flex;align-items:center;gap:.75rem}
+    .nav-user{font-size:.82rem;color:rgba(253,246,236,.6)}
+    .nav-user strong{color:var(--dorado-claro);font-weight:600}
+    .nav-badge{background:rgba(201,151,58,.2);border:1px solid rgba(201,151,58,.35);color:var(--dorado-claro);font-size:.6rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:.2rem .55rem;border-radius:20px}
+    .logout-btn{padding:.38rem .85rem;border:1px solid rgba(201,151,58,.25);border-radius:7px;background:transparent;color:rgba(253,246,236,.55);font-size:.78rem;font-family:'Jost',sans-serif;cursor:pointer;transition:all var(--t)}
+    .logout-btn:hover{border-color:rgba(248,113,113,.5);color:#fca5a5}
+
+    /* ── MAIN ── */
+    .main{max-width:1300px;margin:0 auto;padding:2rem 1.5rem 4rem}
+
+    /* ── PAGE HEADER ── */
+    .page-header{margin-bottom:2rem}
+    .page-eyebrow{font-size:.65rem;letter-spacing:.22em;text-transform:uppercase;color:var(--dorado);margin-bottom:.4rem}
+    .page-title{font-family:'Cormorant Garamond',serif;font-size:2rem;font-weight:600;color:var(--cafe);line-height:1.1}
+    .page-sub{font-size:.85rem;color:var(--texto-s);margin-top:.3rem}
+
+    /* ── STATS ROW ── */
+    .stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:2rem}
+    .stat-card{background:var(--white);border-radius:14px;padding:1.1rem 1.25rem;border:1px solid var(--crema-b);display:flex;align-items:center;gap:.9rem;transition:transform var(--t),box-shadow var(--t)}
+    .stat-card:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(44,24,16,.08)}
+    .stat-icon{width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex-shrink:0}
+    .stat-info{}
+    .stat-val{font-family:'Jost',sans-serif;font-size:1.6rem;font-weight:700;color:var(--cafe);line-height:1}
+    .stat-label{font-size:.72rem;color:var(--texto-s);font-weight:500;margin-top:.2rem;letter-spacing:.03em}
+
+    /* ── FILTROS ── */
+    .toolbar{display:flex;align-items:center;gap:.75rem;margin-bottom:1.5rem;flex-wrap:wrap}
+    .status-chip{padding:.38rem .9rem;border-radius:99px;border:1.5px solid var(--crema-b);background:var(--white);font-size:.78rem;font-weight:500;color:var(--texto-m);cursor:pointer;transition:all var(--t);white-space:nowrap}
+    .status-chip:hover{border-color:var(--dorado);color:var(--dorado)}
+    .status-chip.active{background:var(--cafe);color:var(--dorado-claro);border-color:var(--cafe)}
+    .search-wrap{position:relative;margin-left:auto}
+    .search-wrap svg{position:absolute;left:.7rem;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--texto-s);pointer-events:none}
+    .search-inp{padding:.42rem .75rem .42rem 2.1rem;border:1px solid var(--crema-b);border-radius:20px;background:var(--white);font-family:'Jost',sans-serif;font-size:.82rem;color:var(--texto);outline:none;transition:all var(--t);width:220px}
+    .search-inp:focus{border-color:var(--dorado);box-shadow:0 0 0 3px rgba(201,151,58,.1)}
+
+    /* ── TABLA DE PEDIDOS ── */
+    .orders-table-wrap{background:var(--white);border-radius:16px;border:1px solid var(--crema-b);overflow:hidden;box-shadow:0 2px 12px rgba(44,24,16,.05)}
+    .orders-table{width:100%;border-collapse:collapse}
+    .orders-table thead{background:linear-gradient(135deg,var(--cafe) 0%,var(--cafe-mid) 100%)}
+    .orders-table th{padding:.8rem 1rem;text-align:left;font-size:.67rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--dorado-claro);white-space:nowrap}
+    .orders-table tbody tr{border-bottom:1px solid var(--crema-b);transition:background var(--t)}
+    .orders-table tbody tr:last-child{border-bottom:none}
+    .orders-table tbody tr:hover{background:var(--crema)}
+    .orders-table td{padding:.85rem 1rem;font-size:.83rem;color:var(--texto-m);vertical-align:middle}
+    .order-id{font-family:'Jost',sans-serif;font-weight:700;color:var(--cafe);font-size:.8rem}
+    .order-id span{font-size:.65rem;font-weight:400;color:var(--texto-s)}
+    .customer-name{font-weight:600;color:var(--cafe)}
+    .delivery-badge{display:inline-flex;align-items:center;gap:.3rem;padding:.18rem .55rem;border-radius:6px;font-size:.68rem;font-weight:600;letter-spacing:.04em}
+    .delivery-badge.recoger{background:#FEF3C7;color:#B45309}
+    .delivery-badge.delivery{background:#EFF6FF;color:#1D4ED8}
+    .status-badge{display:inline-flex;align-items:center;gap:.3rem;padding:.22rem .65rem;border-radius:99px;font-size:.72rem;font-weight:600;white-space:nowrap}
+    .total-cell{font-family:'Jost',sans-serif;font-weight:700;color:var(--cafe)}
+    .action-btn{padding:.35rem .8rem;border-radius:7px;border:none;font-size:.72rem;font-weight:600;font-family:'Jost',sans-serif;cursor:pointer;transition:all var(--t);white-space:nowrap;letter-spacing:.02em}
+    .action-btn:hover{transform:translateY(-1px);box-shadow:0 3px 10px rgba(44,24,16,.15)}
+    .action-btn:active{transform:scale(.97)}
+    .action-btn.avanzar{background:linear-gradient(135deg,var(--cafe),var(--cafe-mid));color:var(--dorado-claro)}
+    .action-btn.cancelar{background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA}
+    .action-btn.cancelar:hover{background:#FEE2E2}
+    .detail-btn{background:none;border:1px solid var(--crema-b);color:var(--texto-s);padding:.3rem .65rem;border-radius:6px;font-size:.7rem;font-family:'Jost',sans-serif;cursor:pointer;transition:all var(--t)}
+    .detail-btn:hover{border-color:var(--dorado);color:var(--dorado)}
+    .no-orders{text-align:center;padding:3rem;color:var(--texto-s);font-size:.9rem}
+
+    /* ── MODAL DETALLE ── */
+    .modal-overlay{position:fixed;inset:0;background:rgba(44,24,16,.6);z-index:500;display:flex;align-items:center;justify-content:center;padding:1rem;opacity:0;pointer-events:none;transition:opacity .25s ease;backdrop-filter:blur(4px)}
+    .modal-overlay.open{opacity:1;pointer-events:all}
+    .modal-panel{background:var(--white);border-radius:20px;width:100%;max-width:500px;overflow:hidden;transform:translateY(20px) scale(.97);transition:transform .28s cubic-bezier(.34,1.3,.64,1);box-shadow:0 24px 64px rgba(44,24,16,.3)}
+    .modal-overlay.open .modal-panel{transform:translateY(0) scale(1)}
+    .modal-header{background:linear-gradient(135deg,var(--cafe),var(--cafe-mid));padding:1.25rem 1.5rem;display:flex;align-items:center;justify-content:space-between}
+    .modal-title{font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--crema)}
+    .modal-close{width:30px;height:30px;border-radius:8px;background:rgba(255,255,255,.1);border:none;color:var(--crema);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background var(--t)}
+    .modal-close:hover{background:rgba(255,255,255,.2)}
+    .modal-close svg{width:14px;height:14px}
+    .modal-body{padding:1.5rem}
+    .modal-row{display:flex;justify-content:space-between;align-items:flex-start;padding:.6rem 0;border-bottom:1px solid var(--crema-o)}
+    .modal-row:last-child{border-bottom:none}
+    .modal-label{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--texto-s)}
+    .modal-val{font-size:.85rem;color:var(--cafe);font-weight:500;text-align:right;max-width:60%}
+    .modal-items{margin-top:.5rem}
+    .modal-item{display:flex;justify-content:space-between;align-items:center;padding:.45rem 0;border-bottom:1px solid var(--crema-o);font-size:.82rem}
+    .modal-item:last-child{border-bottom:none}
+    .modal-item-name{color:var(--texto-m);font-weight:500}
+    .modal-item-price{color:var(--cafe);font-weight:700;font-family:'Jost',sans-serif}
+    .modal-total{display:flex;justify-content:space-between;padding:.75rem 1rem;background:var(--crema-o);border-radius:10px;margin-top:.75rem}
+    .modal-total-label{font-size:.78rem;font-weight:600;color:var(--texto-s);text-transform:uppercase;letter-spacing:.08em}
+    .modal-total-val{font-family:'Jost',sans-serif;font-size:1.2rem;font-weight:700;color:var(--cafe)}
+
+    /* ── TOAST ── */
+    .toast{position:fixed;bottom:2rem;right:2rem;background:var(--cafe);color:var(--crema);padding:.85rem 1.25rem;border-radius:12px;font-size:.85rem;box-shadow:0 8px 32px rgba(28,14,8,.25);display:flex;align-items:center;gap:.6rem;z-index:900;transform:translateY(8px);opacity:0;transition:all var(--t);pointer-events:none}
+    .toast.show{transform:translateY(0);opacity:1}
+    .toast.error{background:#B91C1C}
+    .toast svg{width:15px;height:15px;color:var(--dorado);flex-shrink:0}
+    .toast.error svg{color:#FCA5A5}
+
+    @media(max-width:1024px){
+      .stats-row{grid-template-columns:repeat(2,1fr)}
+      .orders-table-wrap{overflow-x:auto}
+    }
+    @media(max-width:768px){
+      .main{padding:1.5rem 1rem 3rem}
+      .nav-links{display:none}
+      .stats-row{grid-template-columns:repeat(2,1fr);gap:.75rem}
+      .stat-val{font-size:1.3rem}
+      .search-inp{width:160px}
+    }
+  </style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav">
+  <div class="nav-inner">
+    <a href="/empleado" class="nav-brand">
+      <div class="nav-logo">🥐</div>
+      <span class="nav-name">Panadería Milagro</span>
+    </a>
+    <div class="nav-links">
+      <a href="/empleado" class="nav-link active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        Pedidos
+      </a>
+      <a href="/empleado/entregas" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
+        Entregas
+      </a>
+    </div>
+    <div class="nav-right">
+      <span class="nav-badge">Empleado</span>
+      <span class="nav-user">Hola, <strong>{firstName}</strong></span>
+      <button class="logout-btn" id="logout-btn">Salir</button>
+    </div>
+  </div>
+</nav>
+
+<main class="main">
+
+  <!-- HEADER -->
+  <div class="page-header">
+    <p class="page-eyebrow">✦ Panel de trabajo</p>
+    <h1 class="page-title">Gestión de pedidos</h1>
+    <p class="page-sub">Actualiza el estado de cada pedido en tiempo real</p>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#FEF3C7">⏳</div>
+      <div class="stat-info">
+        <div class="stat-val">{pendiente}</div>
+        <div class="stat-label">Pendientes</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#EFF6FF">🔥</div>
+      <div class="stat-info">
+        <div class="stat-val">{preparando}</div>
+        <div class="stat-label">En preparación</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#F5F3FF">✅</div>
+      <div class="stat-info">
+        <div class="stat-val">{listo}</div>
+        <div class="stat-label">Listos</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#F0FDF4">📦</div>
+      <div class="stat-info">
+        <div class="stat-val">{entregado}</div>
+        <div class="stat-label">Entregados hoy</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOOLBAR -->
+  <div class="toolbar">
+    <button class="status-chip active" data-status="">Todos</button>
+    <button class="status-chip" data-status="pendiente">⏳ Pendientes</button>
+    <button class="status-chip" data-status="preparando">🔥 Preparando</button>
+    <button class="status-chip" data-status="listo">✅ Listos</button>
+    <button class="status-chip" data-status="entregado">📦 Entregados</button>
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+      <input type="text" class="search-inp" id="search-inp" placeholder="Buscar cliente o ID..."/>
+    </div>
+  </div>
+
+  <!-- TABLA -->
+  <div class="orders-table-wrap">
+    <table class="orders-table">
+      <thead>
+        <tr>
+          <th>Pedido</th>
+          <th>Cliente</th>
+          <th>Productos</th>
+          <th>Entrega</th>
+          <th>Estado</th>
+          <th>Total</th>
+          <th>Fecha</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="orders-tbody">
+        {orders.length === 0 && (
+          <tr><td colspan="8" class="no-orders">No hay pedidos registrados</td></tr>
+        )}
+        {orders.map((o: any) => {
+          const ns = nextStatus[o.status];
+          const nl = nextLabel[o.status];
+          const items = o.order_items ?? [];
+          const itemSummary = items.slice(0,2).map((i: any) => i.products?.name ?? 'Producto').join(', ') + (items.length > 2 ? ' +' + (items.length - 2) + ' más' : '');
+          return (
+            <tr class="order-row" data-status={o.status} data-search={(o.profiles?.full_name ?? '').toLowerCase() + ' ' + o.id.slice(0,8)}>
+              <td>
+                <div class="order-id">#{shortId(o.id)}<br/><span>{fmtDate(o.created_at)}</span></div>
+              </td>
+              <td><span class="customer-name">{o.profiles?.full_name ?? 'Cliente'}</span></td>
+              <td style="font-size:.75rem;color:var(--texto-s);max-width:160px">{itemSummary || '—'}</td>
+              <td>
+                <span class={'delivery-badge ' + o.delivery_type}>
+                  {o.delivery_type === 'delivery' ? '🚚 Domicilio' : '🏪 Recoger'}
+                </span>
+              </td>
+              <td>
+                <span class="status-badge" style={'background:' + SB[o.status] + ';color:' + SC[o.status]}>
+                  {SL[o.status] ?? o.status}
+                </span>
+              </td>
+              <td><span class="total-cell">${Number(o.total).toFixed(2)}</span></td>
+              <td style="font-size:.75rem;color:var(--texto-s);white-space:nowrap">{fmtDate(o.created_at)}</td>
+              <td>
+                <div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">
+                  <button class="detail-btn" onclick={"openDetail('" + o.id + "')"}>Ver</button>
+                  {ns && <button class="action-btn avanzar" onclick={"updateStatus('" + o.id + "','" + ns + "',this)"} data-order-id={o.id}>{nl}</button>}
+                  {o.status !== 'entregado' && o.status !== 'cancelado' && (
+                    <button class="action-btn cancelar" onclick={"updateStatus('" + o.id + "','cancelado',this)"}>✕</button>
+                  )}
+                </div>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+
+</main>
+
+<!-- MODAL DETALLE -->
+<div class="modal-overlay" id="modal-overlay" onclick="closeModal(event)">
+  <div class="modal-panel">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-title">Detalle del pedido</span>
+      <button class="modal-close" onclick="closeModal(null)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+  <span id="toast-msg">Listo</span>
+</div>
+
+<script define:vars={{ ordersData: orders, SL, SC, SB, SUPA_URL, SUPA_ANON, accessToken: token }}>
+// @ts-nocheck
+var allOrders = ordersData;
+
+// ── LOGOUT ──
+document.getElementById('logout-btn').addEventListener('click', function() {
+  document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
+  document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+  window.location.href = '/auth/login';
+});
+
+// ── TOAST ──
+function showToast(msg, isError) {
+  var t = document.getElementById('toast');
+  var m = document.getElementById('toast-msg');
+  m.textContent = msg;
+  t.classList.toggle('error', !!isError);
+  t.classList.add('show');
+  setTimeout(function(){ t.classList.remove('show'); }, 3000);
+}
+
+// ── FILTROS ──
+var activeStatus = '';
+document.querySelectorAll('.status-chip').forEach(function(chip) {
+  chip.addEventListener('click', function() {
+    document.querySelectorAll('.status-chip').forEach(function(c){ c.classList.remove('active'); });
+    chip.classList.add('active');
+    activeStatus = chip.dataset.status;
+    applyFilters();
+  });
+});
+document.getElementById('search-inp').addEventListener('input', applyFilters);
+
+function applyFilters() {
+  var q = document.getElementById('search-inp').value.toLowerCase();
+  document.querySelectorAll('.order-row').forEach(function(row) {
+    var matchStatus = !activeStatus || row.dataset.status === activeStatus;
+    var matchQ = !q || row.dataset.search.includes(q);
+    row.style.display = matchStatus && matchQ ? '' : 'none';
+  });
+}
+
+// ── ACTUALIZAR ESTADO ──
+window.updateStatus = async function(orderId, newStatus, btn) {
+  var originalText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '...';
+  try {
+    var { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    var sb = createClient(SUPA_URL, SUPA_ANON, { global: { headers: { Authorization: 'Bearer ' + accessToken } } });
+    var updateData = { status: newStatus };
+    if (newStatus !== 'cancelado') updateData.employee_id = (await sb.auth.getUser()).data.user?.id;
+    var { error } = await sb.from('orders').update(updateData).eq('id', orderId);
+    if (error) throw error;
+
+    // Actualizar UI sin recargar
+    var row = btn.closest('.order-row');
+    row.dataset.status = newStatus;
+
+    // Badge de estado
+    var badge = row.querySelector('.status-badge');
+    badge.textContent = SL[newStatus] ?? newStatus;
+    badge.style.background = SB[newStatus];
+    badge.style.color = SC[newStatus];
+
+    // Actualizar botones de acción
+    var actionsDiv = btn.closest('div');
+    var nextMap = { pendiente:'preparando', preparando:'listo', listo:'entregado' };
+    var labelMap = { pendiente:'▶ Iniciar preparación', preparando:'✓ Marcar listo', listo:'🚀 Marcar entregado' };
+    var ns = nextMap[newStatus];
+    var nl = labelMap[newStatus];
+
+    // Remover botón avanzar anterior
+    var oldAvanzar = actionsDiv.querySelector('.avanzar');
+    if (oldAvanzar) oldAvanzar.remove();
+    // Remover botón cancelar
+    var oldCancelar = actionsDiv.querySelector('.cancelar');
+    if (oldCancelar) oldCancelar.remove();
+
+    if (ns) {
+      var newBtn = document.createElement('button');
+      newBtn.className = 'action-btn avanzar';
+      newBtn.textContent = nl;
+      newBtn.onclick = function() { window.updateStatus(orderId, ns, newBtn); };
+      actionsDiv.appendChild(newBtn);
+      var cancelBtn = document.createElement('button');
+      cancelBtn.className = 'action-btn cancelar';
+      cancelBtn.textContent = '✕';
+      cancelBtn.onclick = function() { window.updateStatus(orderId, 'cancelado', cancelBtn); };
+      actionsDiv.appendChild(cancelBtn);
+    }
+
+    // Actualizar stats
+    updateStats();
+    showToast('Pedido actualizado a ' + (SL[newStatus] ?? newStatus), false);
+    applyFilters();
+  } catch(e) {
+    btn.disabled = false;
+    btn.textContent = originalText;
+    showToast('Error al actualizar pedido', true);
+  }
+};
+
+function updateStats() {
+  var rows = document.querySelectorAll('.order-row');
+  var counts = { pendiente:0, preparando:0, listo:0, entregado:0 };
+  rows.forEach(function(r){ if (counts[r.dataset.status] !== undefined) counts[r.dataset.status]++; });
+  var vals = document.querySelectorAll('.stat-val');
+  if (vals[0]) vals[0].textContent = counts.pendiente;
+  if (vals[1]) vals[1].textContent = counts.preparando;
+  if (vals[2]) vals[2].textContent = counts.listo;
+  if (vals[3]) vals[3].textContent = counts.entregado;
+}
+
+// ── DETALLE ──
+window.openDetail = function(orderId) {
+  var order = allOrders.find(function(o){ return o.id === orderId; });
+  if (!order) return;
+  document.getElementById('modal-title').textContent = 'Pedido #' + orderId.slice(0,8).toUpperCase();
+  var items = order.order_items ?? [];
+  var body = document.getElementById('modal-body');
+  body.innerHTML =
+    '<div class="modal-row"><span class="modal-label">Cliente</span><span class="modal-val">' + (order.profiles?.full_name ?? 'Cliente') + '</span></div>' +
+    '<div class="modal-row"><span class="modal-label">Tipo de entrega</span><span class="modal-val">' + (order.delivery_type === 'delivery' ? '🚚 Domicilio' : '🏪 Recoger en tienda') + '</span></div>' +
+    (order.delivery_address ? '<div class="modal-row"><span class="modal-label">Dirección</span><span class="modal-val">' + order.delivery_address + '</span></div>' : '') +
+    (order.notes ? '<div class="modal-row"><span class="modal-label">Notas</span><span class="modal-val">' + order.notes + '</span></div>' : '') +
+    '<div class="modal-row"><span class="modal-label">Estado</span><span class="modal-val"><span class="status-badge" style="background:' + SB[order.status] + ';color:' + SC[order.status] + '">' + (SL[order.status] ?? order.status) + '</span></span></div>' +
+    '<div style="margin-top:.75rem"><p style="font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--texto-s);margin-bottom:.4rem">Productos</p>' +
+    '<div class="modal-items">' +
+    (items.length === 0 ? '<p style="font-size:.82rem;color:var(--texto-s)">Sin detalle de productos</p>' :
+      items.map(function(i) {
+        return '<div class="modal-item"><span class="modal-item-name">' + (i.products?.name ?? 'Producto') + ' x' + i.quantity + '</span><span class="modal-item-price">$' + Number(i.unit_price * i.quantity).toFixed(2) + '</span></div>';
+      }).join('')
+    ) +
+    '</div></div>' +
+    '<div class="modal-total"><span class="modal-total-label">Total</span><span class="modal-total-val">$' + Number(order.total).toFixed(2) + '</span></div>';
+  document.getElementById('modal-overlay').classList.add('open');
+};
+
+window.closeModal = function(e) {
+  if (e && e.target !== document.getElementById('modal-overlay')) return;
+  document.getElementById('modal-overlay').classList.remove('open');
+};
+document.addEventListener('keydown', function(e){ if (e.key === 'Escape') window.closeModal(null); });
+
+// Float-in de rows al cargar
+document.querySelectorAll('.order-row').forEach(function(row, i) {
+  row.style.opacity = '0';
+  row.style.transform = 'translateY(10px)';
+  setTimeout(function() {
+    row.style.transition = 'opacity .35s ease, transform .35s cubic-bezier(.34,1.3,.64,1)';
+    row.style.opacity = '1';
+    row.style.transform = 'translateY(0)';
+  }, 80 + i * 45);
+});
+</script>
+</body>
+</html>

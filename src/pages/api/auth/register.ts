@@ -38,5 +38,25 @@ export const POST: APIRoute = async ({ request, redirect }) => {
     return redirect(`/auth/register?error=${error.message}`)
   }
 
+  // ← CREAR PERFIL EN LA TABLA PROFILES CON ROL CLIENTE
+  if (data?.user?.id) {
+    const { error: profileError } = await supabase
+      .from('profiles')
+      .insert({
+        id: data.user.id,
+        full_name: full_name,
+        role: 'cliente', // ← Por defecto los nuevos usuarios son clientes
+        email: email,
+        created_at: new Date().toISOString()
+      })
+    
+    if (profileError) {
+      console.log('⚠️ Error creando perfil:', profileError.message)
+      // Continuar de todas formas, el perfil se puede crear después
+    } else {
+      console.log('✅ Perfil creado para usuario:', data.user.id)
+    }
+  }
+
   return redirect('/auth/login?registered=true')
 }

@@ -15,7 +15,8 @@ if (token) {
       const { data: prof } = await supabase
         .from('profiles').select('role').eq('id', user.id).maybeSingle();
       const role = prof?.role ?? 'cliente';
-      if (role === 'admin' || role === 'empleado') return Astro.redirect('/dashboard');
+      if (role === 'admin') return Astro.redirect('/dashboard');
+      if (role === 'empleado') return Astro.redirect('/empleado');
       return Astro.redirect('/tienda');
     }
   } catch {
@@ -185,19 +186,27 @@ const registered = Astro.url.searchParams.get('registered');
     document.cookie = 'sb-access-token='  + data.session.access_token  + '; path=/; max-age=' + ONE_DAY  + '; SameSite=Lax';
     document.cookie = 'sb-refresh-token=' + data.session.refresh_token + '; path=/; max-age=' + ONE_WEEK + '; SameSite=Lax';
 
-    // 3. Obtener rol — maybeSingle() no lanza 406 si no hay fila
-    const { data: prof } = await supabase
+    // 3. Obtener rol con header de autorización explícito
+    const { data: prof, error: profError } = await supabase
       .from('profiles')
       .select('role')
       .eq('id', data.user.id)
       .maybeSingle();
 
-    const role = prof?.role ?? 'cliente';
+    // DEBUG temporal — ver en consola qué devuelve
+    console.log('[LOGIN] user.id:', data.user.id);
+    console.log('[LOGIN] prof:', prof);
+    console.log('[LOGIN] profError:', profError);
 
-    // 4. Redirigir (replace para no dejar /login en el historial)
-    window.location.replace(
-      (role === 'admin' || role === 'empleado') ? '/dashboard' : '/tienda'
-    );
+    const role = prof?.role ?? 'cliente';
+    console.log('[LOGIN] role final:', role);
+
+    // 4. Redirigir según rol
+    let dest = '/tienda';
+    if (role === 'admin') dest = '/dashboard';
+    if (role === 'empleado') dest = '/empleado';
+    console.log('[LOGIN] redirigiendo a:', dest);
+    window.location.replace(dest);
   });
 })();
 </script>

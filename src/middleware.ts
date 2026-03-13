@@ -12,6 +12,11 @@ const protectedButValidatedInternallyRoutes = [
   '/tienda/perfil',
   '/tienda/pedidos',
   '/tienda/entregas',
+  '/empleado',
+  '/empleado/index',
+  '/empleado/empleadoIndex',
+  '/empleado/empleadoEntregas',
+  '/dashboard',
 ]
 
 export const onRequest = defineMiddleware(async (context, next) => {

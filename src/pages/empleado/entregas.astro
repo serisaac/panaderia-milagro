@@ -1,0 +1,728 @@
+---
+// src/pages/empleado/entregas.astro
+import { createClient } from '@supabase/supabase-js';
+
+const SUPA_URL  = 'https://qjxhmgbumghawwdjtvmd.supabase.co';
+const SUPA_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI';
+
+const token = Astro.cookies.get('sb-access-token')?.value ?? '';
+if (!token) return Astro.redirect('/auth/login');
+const supabase = createClient(SUPA_URL, SUPA_ANON);
+const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
+if (authErr || !user) return Astro.redirect('/auth/login');
+
+const { data: profileData } = await supabase
+  .from('profiles').select('full_name, role').eq('id', user.id).maybeSingle();
+const profile = profileData ?? { full_name: null, role: 'cliente' };
+if (profile.role === 'cliente') return Astro.redirect('/tienda');
+
+interface Delivery {
+  id: string; address: string; status: string;
+  driver_name: string | null; estimated_time: string | null;
+  order_id: string;
+  orders?: { total: number; created_at: string; profiles?: { full_name: string | null } | null } | null;
+}
+
+const { data: rawDeliveries } = await supabase
+  .from('deliveries')
+  .select('*, orders(total, created_at, profiles!orders_customer_id_fkey(full_name))')
+  .order('created_at', { ascending: false });
+
+const deliveries: Delivery[] = ((rawDeliveries ?? []) as unknown[]).map(d => d as Delivery);
+
+const firstName = profile.full_name?.split(' ')[0] || user.email?.split('@')[0] || 'Empleado';
+
+const asignado  = deliveries.filter(d => d.status === 'asignado').length;
+const enCamino  = deliveries.filter(d => d.status === 'en_camino').length;
+const entregado = deliveries.filter(d => d.status === 'entregado').length;
+
+const DL: Record<string,string> = { asignado:'Asignado', en_camino:'En camino', entregado:'Entregado' };
+const DC: Record<string,string> = { asignado:'#D97706', en_camino:'#2563EB', entregado:'#15803D' };
+const DB: Record<string,string> = { asignado:'#FEF3C7', en_camino:'#EFF6FF', entregado:'#F0FDF4' };
+const nextStatus: Record<string,string> = { asignado:'en_camino', en_camino:'entregado' };
+const nextLabel:  Record<string,string>  = { asignado:'🚚 Salir a entregar', en_camino:'✓ Marcar entregado' };
+
+function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString('es-MX', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+function shortId(id: string) { return id.slice(0,8).toUpperCase(); }
+---
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Entregas — Panadería Milagro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --cafe:#2C1810;--cafe-mid:#5C3317;
+      --dorado:#C9973A;--dorado-claro:#E8C97A;
+      --crema:#FDF6EC;--crema-o:#F5E8D0;--crema-b:#EDD9B0;
+      --texto:#1A0F08;--texto-m:#5C3D1E;--texto-s:#9B7B4A;
+      --white:#FFFDF8;--t:0.22s cubic-bezier(0.4,0,0.2,1);
+    }
+    html,body{min-height:100vh;font-family:'Jost',sans-serif;background:#F4EDE3;color:var(--texto);-webkit-font-smoothing:antialiased}
+
+    /* ── NAV ── */
+    .nav{background:var(--cafe);border-bottom:1px solid rgba(201,151,58,.15);position:sticky;top:0;z-index:100;height:60px}
+    .nav-inner{max-width:1300px;margin:0 auto;padding:0 1.5rem;height:100%;display:flex;align-items:center;justify-content:space-between;gap:1rem}
+    .nav-brand{display:flex;align-items:center;gap:.65rem;text-decoration:none}
+    .nav-logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0}
+    .nav-name{font-family:'Cormorant Garamond',serif;font-size:1.1rem;font-weight:600;color:var(--crema)}
+    .nav-links{display:flex;align-items:center;gap:.25rem}
+    .nav-link{display:flex;align-items:center;gap:.4rem;padding:.45rem .9rem;border-radius:8px;font-size:.82rem;font-weight:500;color:rgba(253,246,236,.65);text-decoration:none;transition:all var(--t);white-space:nowrap}
+    .nav-link svg{width:15px;height:15px;flex-shrink:0}
+    .nav-link:hover{background:rgba(201,151,58,.12);color:var(--dorado-claro)}
+    .nav-link.active{background:rgba(201,151,58,.18);color:var(--dorado-claro);border-left:2px solid var(--dorado)}
+    .nav-right{display:flex;align-items:center;gap:.75rem}
+    .nav-user{font-size:.82rem;color:rgba(253,246,236,.6)}
+    .nav-user strong{color:var(--dorado-claro);font-weight:600}
+    .nav-badge{background:rgba(201,151,58,.2);border:1px solid rgba(201,151,58,.35);color:var(--dorado-claro);font-size:.6rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:.2rem .55rem;border-radius:20px}
+    .logout-btn{padding:.38rem .85rem;border:1px solid rgba(201,151,58,.25);border-radius:7px;background:transparent;color:rgba(253,246,236,.55);font-size:.78rem;font-family:'Jost',sans-serif;cursor:pointer;transition:all var(--t)}
+    .logout-btn:hover{border-color:rgba(248,113,113,.5);color:#fca5a5}
+
+    /* ── MAIN ── */
+    .main{max-width:1300px;margin:0 auto;padding:2rem 1.5rem 4rem}
+    .page-header{margin-bottom:2rem}
+    .page-eyebrow{font-size:.65rem;letter-spacing:.22em;text-transform:uppercase;color:var(--dorado);margin-bottom:.4rem}
+    .page-title{font-family:'Cormorant Garamond',serif;font-size:2rem;font-weight:600;color:var(--cafe);line-height:1.1}
+    .page-sub{font-size:.85rem;color:var(--texto-s);margin-top:.3rem}
+
+    /* ── STATS ── */
+    .stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:2rem}
+    .stat-card{background:var(--white);border-radius:14px;padding:1.1rem 1.25rem;border:1px solid var(--crema-b);display:flex;align-items:center;gap:.9rem;transition:transform var(--t),box-shadow var(--t)}
+    .stat-card:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(44,24,16,.08)}
+    .stat-icon{width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex-shrink:0}
+    .stat-val{font-family:'Jost',sans-serif;font-size:1.6rem;font-weight:700;color:var(--cafe);line-height:1}
+    .stat-label{font-size:.72rem;color:var(--texto-s);font-weight:500;margin-top:.2rem}
+
+    /* ── TOOLBAR ── */
+    .toolbar{display:flex;align-items:center;gap:.75rem;margin-bottom:1.5rem;flex-wrap:wrap}
+    .status-chip{padding:.38rem .9rem;border-radius:99px;border:1.5px solid var(--crema-b);background:var(--white);font-size:.78rem;font-weight:500;color:var(--texto-m);cursor:pointer;transition:all var(--t);white-space:nowrap}
+    .status-chip:hover{border-color:var(--dorado);color:var(--dorado)}
+    .status-chip.active{background:var(--cafe);color:var(--dorado-claro);border-color:var(--cafe)}
+
+    /* ── CARDS DE ENTREGA ── */
+    .deliveries-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:1.25rem}
+    .delivery-card{background:var(--white);border-radius:16px;border:1px solid var(--crema-b);overflow:hidden;transition:transform var(--t),box-shadow var(--t);display:flex;flex-direction:column}
+    .delivery-card:hover{transform:translateY(-3px);box-shadow:0 10px 32px rgba(44,24,16,.1)}
+    .delivery-card-header{padding:.9rem 1.1rem;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--crema-o)}
+    .delivery-id{font-family:'Jost',sans-serif;font-size:.78rem;font-weight:700;color:var(--cafe)}
+    .delivery-id span{font-size:.65rem;color:var(--texto-s);font-weight:400;display:block;margin-top:.1rem}
+    .status-badge{display:inline-flex;align-items:center;gap:.3rem;padding:.22rem .65rem;border-radius:99px;font-size:.72rem;font-weight:600}
+    .delivery-card-body{padding:1rem 1.1rem;flex:1;display:flex;flex-direction:column;gap:.6rem}
+    .delivery-info-row{display:flex;align-items:flex-start;gap:.6rem}
+    .delivery-info-icon{width:28px;height:28px;border-radius:7px;background:var(--crema-o);display:flex;align-items:center;justify-content:center;font-size:.85rem;flex-shrink:0;margin-top:.05rem}
+    .delivery-info-label{font-size:.65rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--texto-s);margin-bottom:.1rem}
+    .delivery-info-val{font-size:.82rem;color:var(--cafe);font-weight:500;line-height:1.4}
+    /* Timeline de progreso */
+    .timeline{display:flex;align-items:center;gap:0;margin:.25rem 0}
+    .tl-step{display:flex;flex-direction:column;align-items:center;flex:1;position:relative}
+    .tl-step:not(:last-child)::after{content:'';position:absolute;top:11px;left:50%;width:100%;height:2px;background:var(--crema-b);z-index:0}
+    .tl-step.done:not(:last-child)::after{background:var(--dorado)}
+    .tl-dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--crema-b);background:var(--white);display:flex;align-items:center;justify-content:center;font-size:.55rem;z-index:1;transition:all var(--t)}
+    .tl-step.done .tl-dot{background:var(--dorado);border-color:var(--dorado);color:white;font-size:.7rem}
+    .tl-step.current .tl-dot{background:var(--cafe);border-color:var(--cafe);color:var(--dorado-claro);font-size:.7rem;box-shadow:0 0 0 3px rgba(201,151,58,.2)}
+    .tl-label{font-size:.58rem;color:var(--texto-s);margin-top:.3rem;font-weight:500;text-align:center}
+    .tl-step.done .tl-label,.tl-step.current .tl-label{color:var(--cafe);font-weight:600}
+
+    .delivery-card-footer{padding:.85rem 1.1rem;border-top:1px solid var(--crema-o);display:flex;gap:.5rem}
+    .action-btn{flex:1;padding:.45rem .75rem;border-radius:8px;border:none;font-size:.76rem;font-weight:600;font-family:'Jost',sans-serif;cursor:pointer;transition:all var(--t);white-space:nowrap;letter-spacing:.02em}
+    .action-btn.avanzar{background:linear-gradient(135deg,var(--cafe),var(--cafe-mid));color:var(--dorado-claro)}
+    .action-btn.avanzar:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(44,24,16,.2)}
+    .action-btn.avanzar:active{transform:scale(.97)}
+    .action-btn.secondary{background:var(--crema-o);color:var(--texto-m);border:1px solid var(--crema-b)}
+    .action-btn.secondary:hover{border-color:var(--dorado);color:var(--dorado)}
+    .edit-driver-wrap{display:flex;gap:.4rem;align-items:center;padding:.85rem 1.1rem;border-top:1px solid var(--crema-o)}
+    .driver-inp{flex:1;padding:.38rem .65rem;border:1px solid var(--crema-b);border-radius:7px;font-family:'Jost',sans-serif;font-size:.8rem;color:var(--texto);background:var(--crema);outline:none;transition:border-color var(--t)}
+    .driver-inp:focus{border-color:var(--dorado)}
+    .driver-save-btn{padding:.38rem .75rem;border-radius:7px;background:var(--dorado);border:none;color:var(--cafe);font-size:.75rem;font-weight:700;font-family:'Jost',sans-serif;cursor:pointer;transition:all var(--t)}
+    .driver-save-btn:hover{background:var(--dorado-claro)}
+
+    .no-deliveries{text-align:center;padding:4rem 2rem;color:var(--texto-s);grid-column:1/-1;background:var(--white);border-radius:16px;border:1px solid var(--crema-b)}
+    .no-deliveries p{font-size:.95rem;margin-top:.5rem}
+
+    /* ── TOAST ── */
+    .toast{position:fixed;bottom:2rem;right:2rem;background:var(--cafe);color:var(--crema);padding:.85rem 1.25rem;border-radius:12px;font-size:.85rem;box-shadow:0 8px 32px rgba(28,14,8,.25);display:flex;align-items:center;gap:.6rem;z-index:900;transform:translateY(8px);opacity:0;transition:all var(--t);pointer-events:none}
+    .toast.show{transform:translateY(0);opacity:1}
+    .toast.error{background:#B91C1C}
+    .toast svg{width:15px;height:15px;color:var(--dorado);flex-shrink:0}
+
+
+    /* MAP */
+    .map-section{background:var(--white);border-radius:16px;border:1px solid var(--crema-b);overflow:hidden;margin-bottom:2rem;box-shadow:0 2px 12px rgba(44,24,16,.05)}
+    .map-header{padding:1rem 1.25rem;border-bottom:1px solid var(--crema-o);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem}
+    .map-title{font-family:'Cormorant Garamond',serif;font-size:1.15rem;font-weight:600;color:var(--cafe)}
+    .map-live{display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .65rem;background:#F0FDF4;border:1px solid #86EFAC;color:#15803D;border-radius:99px;font-size:.65rem;font-weight:700;letter-spacing:.06em}
+    .map-live-dot{width:7px;height:7px;border-radius:50%;background:#22C55E;animation:livePulse 1.4s ease infinite}
+    @keyframes livePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.4)}}
+    .map-selector{padding:.85rem 1.25rem;border-bottom:1px solid var(--crema-o);display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;background:var(--crema)}
+    .map-selector-label{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--texto-s)}
+    .map-delivery-chip{padding:.3rem .8rem;border-radius:99px;border:1.5px solid var(--crema-b);background:var(--white);font-size:.76rem;font-weight:500;color:var(--texto-m);cursor:pointer;transition:all var(--t);white-space:nowrap}
+    .map-delivery-chip:hover{border-color:var(--dorado);color:var(--dorado)}
+    .map-delivery-chip.active{background:var(--cafe);color:var(--dorado-claro);border-color:var(--cafe)}
+    #delivery-map{height:420px;width:100%;z-index:1}
+    .map-info-bar{padding:.85rem 1.25rem;background:var(--crema);border-top:1px solid var(--crema-o);display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap}
+    .map-info-item{display:flex;align-items:center;gap:.45rem;font-size:.78rem;color:var(--texto-m)}
+    .map-info-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+    .map-no-active{padding:3rem;text-align:center;color:var(--texto-s);font-size:.88rem}
+    .map-eta{font-family:'Jost',sans-serif;font-weight:700;color:var(--cafe);font-size:.95rem}
+
+    @media(max-width:768px){
+      .main{padding:1.5rem 1rem 3rem}
+      .nav-links{display:none}
+      .stats-row{grid-template-columns:repeat(3,1fr);gap:.6rem}
+      .stat-val{font-size:1.2rem}
+      .deliveries-grid{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a href="/empleado" class="nav-brand">
+      <div class="nav-logo">🥐</div>
+      <span class="nav-name">Panadería Milagro</span>
+    </a>
+    <div class="nav-links">
+      <a href="/empleado" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        Pedidos
+      </a>
+      <a href="/empleado/entregas" class="nav-link active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
+        Entregas
+      </a>
+    </div>
+    <div class="nav-right">
+      <span class="nav-badge">Empleado</span>
+      <span class="nav-user">Hola, <strong>{firstName}</strong></span>
+      <button class="logout-btn" id="logout-btn">Salir</button>
+    </div>
+  </div>
+</nav>
+
+<main class="main">
+
+  <div class="page-header">
+    <p class="page-eyebrow">✦ Panel de trabajo</p>
+    <h1 class="page-title">Gestión de entregas</h1>
+    <p class="page-sub">Administra y actualiza el estado de cada entrega a domicilio</p>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#FEF3C7">📋</div>
+      <div>
+        <div class="stat-val">{asignado}</div>
+        <div class="stat-label">Asignadas</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#EFF6FF">🚚</div>
+      <div>
+        <div class="stat-val">{enCamino}</div>
+        <div class="stat-label">En camino</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" style="background:#F0FDF4">✅</div>
+      <div>
+        <div class="stat-val">{entregado}</div>
+        <div class="stat-label">Entregadas</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECCIÓN MAPA EN TIEMPO REAL -->
+  <div class="map-section" id="map-section">
+    <div class="map-header">
+      <span class="map-title">🗺️ Seguimiento en tiempo real</span>
+      <span class="map-live"><span class="map-live-dot"></span>EN VIVO</span>
+    </div>
+    <div class="map-selector" id="map-selector">
+      <span class="map-selector-label">Ver entrega:</span>
+      <span id="map-chips-placeholder" style="font-size:.8rem;color:var(--texto-s);font-style:italic">
+        No hay entregas en camino
+      </span>
+    </div>
+    <div id="delivery-map"></div>
+    <div class="map-info-bar" id="map-info-bar" style="display:none">
+      <div class="map-info-item">
+        <span class="map-info-dot" style="background:#2C1810"></span>
+        Panadería Milagro (origen)
+      </div>
+      <div class="map-info-item">
+        <span class="map-info-dot" style="background:#C9973A"></span>
+        Repartidor en ruta
+      </div>
+      <div class="map-info-item">
+        <span class="map-info-dot" style="background:#22C55E"></span>
+        Destino del cliente
+      </div>
+      <div class="map-info-item" id="map-eta-wrap" style="display:none">
+        ⏱️ ETA: <span class="map-eta" id="map-eta">—</span>
+      </div>
+    </div>
+    <div class="map-no-active" id="map-no-active">
+      Selecciona una entrega activa para ver su ruta en el mapa
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="status-chip active" data-status="">Todas</button>
+    <button class="status-chip" data-status="asignado">📋 Asignadas</button>
+    <button class="status-chip" data-status="en_camino">🚚 En camino</button>
+    <button class="status-chip" data-status="entregado">✅ Entregadas</button>
+  </div>
+
+  <div class="deliveries-grid" id="deliveries-grid">
+    {deliveries.length === 0 && (
+      <div class="no-deliveries">
+        <div style="font-size:2.5rem">🚚</div>
+        <p>No hay entregas registradas aún</p>
+      </div>
+    )}
+    {deliveries.map((d: any) => {
+      const ns = nextStatus[d.status];
+      const nl = nextLabel[d.status];
+      const isAsignado = d.status === 'asignado';
+      const isEnCamino = d.status === 'en_camino';
+      const isEntregado = d.status === 'entregado';
+      return (
+        <div class="delivery-card" data-status={d.status} id={'card-' + d.id}>
+          <div class="delivery-card-header">
+            <div class="delivery-id">
+              #{shortId(d.order_id)}
+              <span>{d.orders ? fmtDate(d.orders.created_at) : ''}</span>
+            </div>
+            <span class="status-badge" style={'background:' + DB[d.status] + ';color:' + DC[d.status]}>
+              {DL[d.status] ?? d.status}
+            </span>
+          </div>
+
+          <div class="delivery-card-body">
+            <!-- Timeline -->
+            <div class="timeline">
+              <div class={'tl-step ' + (isAsignado ? 'current' : 'done')}>
+                <div class="tl-dot">{isAsignado ? '📋' : '✓'}</div>
+                <span class="tl-label">Asignado</span>
+              </div>
+              <div class={'tl-step ' + (isEnCamino ? 'current' : isEntregado ? 'done' : '')}>
+                <div class="tl-dot">{isEntregado ? '✓' : isEnCamino ? '🚚' : ''}</div>
+                <span class="tl-label">En camino</span>
+              </div>
+              <div class={'tl-step ' + (isEntregado ? 'done current' : '')}>
+                <div class="tl-dot">{isEntregado ? '✓' : ''}</div>
+                <span class="tl-label">Entregado</span>
+              </div>
+            </div>
+
+            <!-- Cliente -->
+            <div class="delivery-info-row">
+              <div class="delivery-info-icon">👤</div>
+              <div>
+                <div class="delivery-info-label">Cliente</div>
+                <div class="delivery-info-val">{d.orders?.profiles?.full_name ?? 'Cliente'}</div>
+              </div>
+            </div>
+
+            <!-- Dirección -->
+            <div class="delivery-info-row">
+              <div class="delivery-info-icon">📍</div>
+              <div>
+                <div class="delivery-info-label">Dirección</div>
+                <div class="delivery-info-val">{d.address}</div>
+              </div>
+            </div>
+
+            <!-- Repartidor -->
+            <div class="delivery-info-row">
+              <div class="delivery-info-icon">🏍️</div>
+              <div>
+                <div class="delivery-info-label">Repartidor</div>
+                <div class="delivery-info-val" id={'driver-' + d.id}>{d.driver_name ?? 'Sin asignar'}</div>
+              </div>
+            </div>
+
+            {d.estimated_time && (
+              <div class="delivery-info-row">
+                <div class="delivery-info-icon">⏱️</div>
+                <div>
+                  <div class="delivery-info-label">Tiempo estimado</div>
+                  <div class="delivery-info-val">{d.estimated_time}</div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <!-- Editar repartidor -->
+          {d.status !== 'entregado' && (
+            <div class="edit-driver-wrap">
+              <input type="text" class="driver-inp" id={'inp-driver-' + d.id} placeholder="Nombre del repartidor" value={d.driver_name ?? ''}/>
+              <button class="driver-save-btn" onclick={"saveDriver('" + d.id + "')"}>Guardar</button>
+            </div>
+          )}
+
+          <div class="delivery-card-footer">
+            {ns && (
+              <button class="action-btn avanzar" id={'btn-' + d.id} onclick={"advanceDelivery('" + d.id + "','" + ns + "')"}>
+                {nl}
+              </button>
+            )}
+            {d.status === 'entregado' && (
+              <button class="action-btn secondary" disabled style="opacity:.5;cursor:default">✅ Completada</button>
+            )}
+          </div>
+        </div>
+      );
+    })}
+  </div>
+
+</main>
+
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 13l4 4L19 7"/></svg>
+  <span id="toast-msg">Listo</span>
+</div>
+
+<script define:vars={{ SUPA_URL, SUPA_ANON, accessToken: token, DL, DC, DB, deliveriesData: deliveries }}>
+// @ts-nocheck
+
+// ── MAPA LEAFLET CON RUTA ANIMADA ──
+var map = null;
+var activeDeliveryId = null;
+var routeLayer = null;
+var markerRepartidor = null;
+var animInterval = null;
+
+// Coordenadas de Mazatlán — origen fijo: la panadería
+var BAKERY = [23.2494, -106.4111];
+
+// Generar coordenadas de destino aleatorias cerca de Mazatlán
+function randomDestNear(base, radius) {
+  var r = radius || 0.025;
+  return [
+    base[0] + (Math.random() - 0.5) * r * 2,
+    base[1] + (Math.random() - 0.5) * r * 2
+  ];
+}
+
+// Interpolar punto entre A y B según t (0-1)
+function lerp(a, b, t) {
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t
+  ];
+}
+
+// Generar ruta simulada con puntos intermedios
+function generateRoute(origin, dest) {
+  var steps = 20;
+  var pts = [];
+  for (var i = 0; i <= steps; i++) {
+    var t = i / steps;
+    var pt = lerp(origin, dest, t);
+    // Agregar pequeño zigzag para simular calles
+    var jitter = Math.sin(t * Math.PI * 3) * 0.003;
+    pt[0] += jitter;
+    pt[1] += jitter * 0.5;
+    pts.push(pt);
+  }
+  return pts;
+}
+
+async function initMap() {
+  // Cargar Leaflet dinámicamente
+  if (!window.L) {
+    await new Promise(function(resolve) {
+      var s = document.createElement('script');
+      s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      s.onload = resolve;
+      document.head.appendChild(s);
+    });
+  }
+  var L = window.L;
+  if (map) return;
+
+  map = L.map('delivery-map', { zoomControl: true, scrollWheelZoom: false })
+    .setView(BAKERY, 13);
+
+  // Tiles oscuros elegantes (CartoDB Dark)
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    subdomains: 'abcd', maxZoom: 19
+  }).addTo(map);
+
+  // Marker de la panadería
+  var bakeryIcon = L.divIcon({
+    html: '<div style="background:#C9973A;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.1rem;border:3px solid #fff;box-shadow:0 3px 12px rgba(0,0,0,.4)">🥐</div>',
+    iconSize: [32, 32], iconAnchor: [16, 16], className: ''
+  });
+  L.marker(BAKERY, { icon: bakeryIcon }).addTo(map)
+    .bindPopup('<b>Panadería Milagro</b><br>Origen de entregas');
+}
+
+function showDeliveryOnMap(deliveryId, address, customerName) {
+  if (!window.L || !map) return;
+  var L = window.L;
+
+  // Limpiar animación previa
+  if (animInterval) { clearInterval(animInterval); animInterval = null; }
+  if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+  if (markerRepartidor) { map.removeLayer(markerRepartidor); markerRepartidor = null; }
+  if (window._destMarker) { map.removeLayer(window._destMarker); }
+
+  // Generar destino basado en el ID (consistente para misma entrega)
+  var seed = deliveryId.charCodeAt(0) + deliveryId.charCodeAt(4);
+  var destOffset = [(seed % 10 - 5) * 0.004, (seed % 7 - 3) * 0.005];
+  var DEST = [BAKERY[0] + destOffset[0] + 0.018, BAKERY[1] + destOffset[1] - 0.012];
+
+  var routePts = generateRoute(BAKERY, DEST);
+
+  // Línea de ruta completa (semitransparente)
+  routeLayer = L.polyline(routePts, {
+    color: 'rgba(201,151,58,.35)', weight: 4, dashArray: '6,6'
+  }).addTo(map);
+
+  // Marcador destino
+  var destIcon = L.divIcon({
+    html: '<div style="background:#22C55E;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1rem;border:3px solid #fff;box-shadow:0 3px 12px rgba(0,0,0,.5)">📍</div>',
+    iconSize: [30, 30], iconAnchor: [15, 15], className: ''
+  });
+  window._destMarker = L.marker(DEST, { icon: destIcon }).addTo(map)
+    .bindPopup('<b>' + (customerName || 'Cliente') + '</b><br>' + address);
+
+  // Marcador repartidor (empieza en origen)
+  var motoIcon = L.divIcon({
+    html: '<div id="moto-icon" style="background:#2563EB;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.1rem;border:3px solid #fff;box-shadow:0 4px 16px rgba(37,99,235,.5);transition:all .3s">🏍️</div>',
+    iconSize: [34, 34], iconAnchor: [17, 17], className: ''
+  });
+  markerRepartidor = L.marker(BAKERY, { icon: motoIcon }).addTo(map)
+    .bindPopup('<b>Repartidor en camino</b>');
+
+  // Ajustar vista para mostrar ruta completa
+  var bounds = L.latLngBounds([BAKERY, DEST]);
+  map.fitBounds(bounds, { padding: [50, 50] });
+
+  // Línea de ruta recorrida (dorada animada)
+  var traveledLine = L.polyline([BAKERY], {
+    color: '#C9973A', weight: 4, lineCap: 'round'
+  }).addTo(map);
+
+  // Animación del repartidor a lo largo de la ruta
+  var step = 0;
+  var totalSteps = routePts.length - 1;
+  var etaSeconds = totalSteps * 2; // 2 segundos por paso aprox
+
+  // Mostrar ETA
+  document.getElementById('map-eta-wrap').style.display = '';
+  updateETA(etaSeconds);
+
+  animInterval = setInterval(function() {
+    if (step >= totalSteps) {
+      clearInterval(animInterval);
+      animInterval = null;
+      // Llegó — efecto de destino
+      window._destMarker.bindPopup('<b>✅ ' + (customerName || 'Cliente') + '</b><br>¡Entrega completada!').openPopup();
+      document.getElementById('map-eta').textContent = '¡Llegó!';
+      return;
+    }
+    step++;
+    var pos = routePts[step];
+    markerRepartidor.setLatLng(pos);
+
+    // Actualizar línea recorrida
+    var traveled = routePts.slice(0, step + 1);
+    traveledLine.setLatLngs(traveled);
+
+    // Actualizar ETA
+    var remaining = (totalSteps - step) * 2;
+    updateETA(remaining);
+  }, 400);
+
+  // Mostrar info bar
+  document.getElementById('map-info-bar').style.display = '';
+  document.getElementById('map-no-active').style.display = 'none';
+}
+
+function updateETA(seconds) {
+  var el = document.getElementById('map-eta');
+  if (!el) return;
+  if (seconds <= 0) { el.textContent = '¡Llegó!'; return; }
+  var m = Math.floor(seconds / 60);
+  var s = seconds % 60;
+  el.textContent = m > 0 ? m + ' min ' + s + 's' : s + 's';
+}
+
+window.selectDeliveryOnMap = function(deliveryId, address, customerName) {
+  // Actualizar chips activos
+  document.querySelectorAll('.map-delivery-chip').forEach(function(ch) {
+    ch.classList.toggle('active', ch.dataset.id === deliveryId);
+  });
+  activeDeliveryId = deliveryId;
+  showDeliveryOnMap(deliveryId, address, customerName);
+};
+
+// Inicializar mapa al cargar
+window.addEventListener('load', async function() {
+  await initMap();
+
+  // Crear chips para entregas en camino
+  var enCamino = deliveriesData.filter(function(d) { return d.status === 'en_camino' || d.status === 'asignado'; });
+  var chipsWrap = document.getElementById('map-chips-placeholder');
+
+  if (enCamino.length > 0) {
+    chipsWrap.innerHTML = '';
+    enCamino.forEach(function(d, i) {
+      var chip = document.createElement('button');
+      chip.className = 'map-delivery-chip' + (i === 0 ? ' active' : '');
+      chip.dataset.id = d.id;
+      chip.textContent = '#' + d.order_id.slice(0,6).toUpperCase() + ' — ' + (d.orders?.profiles?.full_name || 'Cliente');
+      chip.onclick = function() {
+        window.selectDeliveryOnMap(d.id, d.address, d.orders?.profiles?.full_name || 'Cliente');
+      };
+      chipsWrap.appendChild(chip);
+    });
+
+    // Mostrar primera entrega automáticamente
+    var first = enCamino[0];
+    setTimeout(function() {
+      showDeliveryOnMap(first.id, first.address, first.orders?.profiles?.full_name || 'Cliente');
+    }, 500);
+  } else {
+    // Aun sin entregas activas, mostrar mapa con solo la panadería
+    document.getElementById('map-no-active').style.display = '';
+  }
+});
+
+// ── LOGOUT ──
+document.getElementById('logout-btn').addEventListener('click', function() {
+  document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
+  document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+  window.location.href = '/auth/login';
+});
+
+function showToast(msg, isError) {
+  var t = document.getElementById('toast');
+  document.getElementById('toast-msg').textContent = msg;
+  t.classList.toggle('error', !!isError);
+  t.classList.add('show');
+  setTimeout(function(){ t.classList.remove('show'); }, 3000);
+}
+
+// ── FILTRO ──
+document.querySelectorAll('.status-chip').forEach(function(chip) {
+  chip.addEventListener('click', function() {
+    document.querySelectorAll('.status-chip').forEach(function(c){ c.classList.remove('active'); });
+    chip.classList.add('active');
+    var st = chip.dataset.status;
+    document.querySelectorAll('.delivery-card').forEach(function(card) {
+      card.style.display = !st || card.dataset.status === st ? '' : 'none';
+    });
+  });
+});
+
+// ── GUARDAR REPARTIDOR ──
+window.saveDriver = async function(deliveryId) {
+  var inp = document.getElementById('inp-driver-' + deliveryId);
+  var name = inp.value.trim();
+  if (!name) return;
+  try {
+    var { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    var sb = createClient(SUPA_URL, SUPA_ANON, { global: { headers: { Authorization: 'Bearer ' + accessToken } } });
+    var { error } = await sb.from('deliveries').update({ driver_name: name }).eq('id', deliveryId);
+    if (error) throw error;
+    document.getElementById('driver-' + deliveryId).textContent = name;
+    showToast('Repartidor actualizado', false);
+  } catch(e) {
+    showToast('Error al guardar', true);
+  }
+};
+
+// ── AVANZAR ESTADO ──
+window.advanceDelivery = async function(deliveryId, newStatus) {
+  var btn = document.getElementById('btn-' + deliveryId);
+  if (btn) { btn.disabled = true; btn.textContent = '...'; }
+  try {
+    var { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    var sb = createClient(SUPA_URL, SUPA_ANON, { global: { headers: { Authorization: 'Bearer ' + accessToken } } });
+    var { error } = await sb.from('deliveries').update({ status: newStatus }).eq('id', deliveryId);
+    if (error) throw error;
+
+    // Actualizar card en DOM
+    var card = document.getElementById('card-' + deliveryId);
+    card.dataset.status = newStatus;
+
+    // Badge
+    var badge = card.querySelector('.status-badge');
+    badge.textContent = DL[newStatus];
+    badge.style.background = DB[newStatus];
+    badge.style.color = DC[newStatus];
+
+    // Timeline
+    var steps = card.querySelectorAll('.tl-step');
+    var order = ['asignado','en_camino','entregado'];
+    var idx = order.indexOf(newStatus);
+    steps.forEach(function(step, i) {
+      step.classList.remove('done','current');
+      var dot = step.querySelector('.tl-dot');
+      if (i < idx) { step.classList.add('done'); dot.textContent = '✓'; }
+      else if (i === idx) {
+        step.classList.add('current');
+        dot.textContent = newStatus === 'en_camino' ? '🚚' : '✓';
+      } else { dot.textContent = ''; }
+    });
+
+    // Footer
+    var footer = card.querySelector('.delivery-card-footer');
+    var nextMap = { en_camino:'entregado' };
+    var labelMap = { en_camino:'✓ Marcar entregado' };
+    var ns = nextMap[newStatus];
+    footer.innerHTML = ns
+      ? '<button class="action-btn avanzar" id="btn-' + deliveryId + '" onclick="advanceDelivery(\'' + deliveryId + '\',\'' + ns + '\')">' + labelMap[newStatus] + '</button>'
+      : '<button class="action-btn secondary" disabled style="opacity:.5;cursor:default">✅ Completada</button>';
+
+    // Ocultar edición de repartidor si ya fue entregado
+    if (newStatus === 'entregado') {
+      var editWrap = card.querySelector('.edit-driver-wrap');
+      if (editWrap) editWrap.remove();
+    }
+
+    updateStats();
+    showToast('Entrega actualizada a ' + DL[newStatus], false);
+  } catch(e) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Error — reintentar'; }
+    showToast('Error al actualizar', true);
+  }
+};
+
+function updateStats() {
+  var cards = document.querySelectorAll('.delivery-card');
+  var counts = { asignado:0, en_camino:0, entregado:0 };
+  cards.forEach(function(c){ if (counts[c.dataset.status] !== undefined) counts[c.dataset.status]++; });
+  var vals = document.querySelectorAll('.stat-val');
+  if (vals[0]) vals[0].textContent = counts.asignado;
+  if (vals[1]) vals[1].textContent = counts.en_camino;
+  if (vals[2]) vals[2].textContent = counts.entregado;
+}
+
+// Float-in stagger
+document.querySelectorAll('.delivery-card').forEach(function(card, i) {
+  card.style.opacity = '0';
+  card.style.transform = 'translateY(16px)';
+  setTimeout(function() {
+    card.style.transition = 'opacity .4s ease, transform .4s cubic-bezier(.34,1.3,.64,1)';
+    card.style.opacity = '1';
+    card.style.transform = 'translateY(0)';
+  }, 80 + i * 70);
+});
+</script>
+</body>
+</html>
