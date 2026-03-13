@@ -96,9 +96,10 @@ const pendientes = (ordersData ?? []).filter((o: any) => o.status === 'pendiente
     .section-sub{font-size:.85rem;color:var(--texto-s);margin-bottom:1.5rem}
     /* FILTERS */
     .filters{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:2rem}
-    .filter-chip{padding:.45rem 1rem;border-radius:20px;border:1px solid var(--crema-b);background:white;font-family:'Jost',sans-serif;font-size:.82rem;color:var(--texto-m);cursor:pointer;transition:all var(--t)}
-    .filter-chip:hover{border-color:var(--dorado);color:var(--dorado)}
-    .filter-chip.active{background:var(--cafe);color:var(--dorado-claro);border-color:var(--cafe)}
+    .filters{display:none!important}
+    .filter-chip{display:none!important}
+
+
     .search-wrap{position:relative;margin-left:auto}
     .search-wrap svg{position:absolute;left:.75rem;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--texto-s);pointer-events:none}
     .search-inp{padding:.45rem .75rem .45rem 2.2rem;border:1px solid var(--crema-b);border-radius:20px;background:white;font-family:'Jost',sans-serif;font-size:.82rem;color:var(--texto);outline:none;transition:all var(--t);width:200px}
@@ -661,14 +662,18 @@ const pendientes = (ordersData ?? []).filter((o: any) => o.status === 'pendiente
         </div>
         <span class="cat-label">Todos</span>
       </button>
-      {categories.map((cat: any) => (
-        <button class="cat-card" data-cat={cat.id} onclick={"selectCategory('" + cat.id + "','" + cat.name.replace(/'/g,'') + "')"}>
-          <div class="cat-circle">
-            <span style="font-size:2rem">🍞</span>
-          </div>
-          <span class="cat-label">{cat.name}</span>
-        </button>
-      ))}
+      {categories.map((cat: any) => {
+        const key = cat.name.toLowerCase();
+        const emoji = key === 'galletas' ? '🍪' : key === 'pan dulce' ? '🧁' : key === 'pan salado' ? '🥖' : key === 'pasteles' ? '🎂' : key === 'bebidas' ? '☕' : '🍞';
+        return (
+          <button class="cat-card" data-cat={cat.id} onclick={"selectCategory('" + cat.id + "','" + cat.name.replace(/'/g,'') + "')"}>
+            <div class="cat-circle">
+              <span style="font-size:2.4rem">{emoji}</span>
+            </div>
+            <span class="cat-label">{cat.name}</span>
+          </button>
+        );
+      })}
     </div>
   </div>
 </section>
@@ -824,6 +829,7 @@ window.doLogout = function() {
 window.cartQty = function(i, d) {
   cart[i].quantity = Math.max(1, cart[i].quantity + d);
   renderCartItems();
+};
 
 // Inicializar categorías con animación float-in
 (function() {
@@ -838,6 +844,20 @@ window.cartQty = function(i, d) {
   var back = document.getElementById('back-cats-btn');
   if (back) { back.style.display = 'none'; back.style.opacity = '0'; }
 
+  // Float-in stagger de las cat-cards al cargar
+  var catCards = document.querySelectorAll('.cat-card');
+  catCards.forEach(function(card, i) {
+    card.style.opacity = '0';
+    card.style.transform = 'translateY(28px) scale(.92)';
+    setTimeout(function() {
+      card.style.transition =
+        'opacity .5s cubic-bezier(.4,0,.2,1),' +
+        'transform .5s cubic-bezier(.34,1.4,.64,1)';
+      card.style.opacity = '1';
+      card.style.transform = 'translateY(0) scale(1)';
+    }, 100 + i * 90);
+  });
+
   // Float-in 3D de las product-cards al cargar
   var prodCards = document.querySelectorAll('.product-card');
   prodCards.forEach(function(card, i) {
@@ -851,22 +871,7 @@ window.cartQty = function(i, d) {
       card.style.transform = 'perspective(800px) translateY(0) rotateX(0)';
     }, 200 + i * 75);
   });
-
-  // Float-in stagger de las tarjetas al cargar
-  var catCards = document.querySelectorAll('.cat-card');
-  catCards.forEach(function(card, i) {
-    card.style.opacity = '0';
-    card.style.transform = 'translateY(28px) scale(.92)';
-    setTimeout(function() {
-      card.style.transition =
-        'opacity .5s cubic-bezier(.4,0,.2,1),' +
-        'transform .5s cubic-bezier(.34,1.4,.64,1)';
-      card.style.opacity = '1';
-      card.style.transform = 'translateY(0) scale(1)';
-    }, 100 + i * 90);
-  });
 })();
-};
 window.cartRemove = function(i) {
   cart.splice(i, 1);
   renderCartItems();
