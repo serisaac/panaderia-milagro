@@ -1,50 +1,50 @@
 ---
 import { createClient } from '@supabase/supabase-js';
 
-const supabase = createClient(
-  import.meta.env.PUBLIC_SUPABASE_URL as string,
-  import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string
-);
+const SUPA_URL  = 'https://qjxhmgbumghawwdjtvmd.supabase.co';
+const SUPA_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI';
 
-const accessToken  = Astro.cookies.get('sb-access-token')?.value;
-const refreshToken = Astro.cookies.get('sb-refresh-token')?.value;
-let user = null;
+const token = Astro.cookies.get('sb-access-token')?.value ?? '';
+if (!token) return Astro.redirect('/auth/login');
 
-if (accessToken) {
-  const { data } = await supabase.auth.getUser(accessToken);
-  user = data?.user ?? null;
+const supabase = createClient(SUPA_URL, SUPA_ANON);
+const { data: { user }, error: authErr } = await supabase.auth.getUser(token);
+if (authErr || !user) return Astro.redirect('/auth/login');
+const userId = user.id;
+
+const { data: profileData } = await supabase
+  .from('profiles').select('full_name, role').eq('id', userId).maybeSingle();
+
+let profile: any = profileData;
+if (!profile) {
+  const { data: np } = await supabase
+    .from('profiles')
+    .insert({ id: userId, role: 'cliente', full_name: null, phone: null, address: null })
+    .select('full_name, role')
+    .maybeSingle();
+  profile = np ?? { full_name: null, role: 'cliente' };
 }
-if (!user) return Astro.redirect('/auth/login');
+if (profile.role === 'admin' || profile.role === 'empleado') return Astro.redirect('/dashboard');
 
-// Verificar que sea cliente
-const { data: profile } = await supabase
-  .from('profiles')
-  .select('full_name, role')
-  .eq('id', user.id)
-  .single();
+const firstName = profile.full_name?.split(' ')[0] || user.email?.split('@')[0] || 'Cliente';
 
-if (profile?.role === 'admin' || profile?.role === 'empleado')
-  return Astro.redirect('/dashboard');
-
-// Traer pedidos con items (optimizado)
 const { data: ordersData } = await supabase
   .from('orders')
   .select('id, status, delivery_type, delivery_address, total, notes, created_at')
-  .eq('customer_id', user.id)
+  .eq('customer_id', userId)
   .order('created_at', { ascending: false });
 
 const orderIds = (ordersData ?? []).map((o: any) => o.id).filter(Boolean);
 const { data: orderItems } = await Promise.resolve(
   orderIds.length > 0
-    ? supabase
-        .from('order_items')
+    ? supabase.from('order_items')
         .select('id, order_id, quantity, unit_price, product_id, products(name, image_url)')
         .in('order_id', orderIds)
     : { data: [] }
 );
 
 const itemsMap = new Map();
-orderItems?.forEach((item: any) => {
+(orderItems ?? []).forEach((item: any) => {
   if (!itemsMap.has(item.order_id)) itemsMap.set(item.order_id, []);
   itemsMap.get(item.order_id).push(item);
 });
@@ -54,8 +54,6 @@ const orders = (ordersData ?? []).map((o: any) => ({
   order_items: itemsMap.get(o.id) ?? [],
 }));
 
-const firstName = (profile?.full_name ?? user.email ?? '').split(' ')[0];
-
 function fmtCurrency(n: number) {
   return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n);
 }
@@ -63,27 +61,27 @@ function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  pendiente:   'Pendiente',
-  preparando:  'En preparación',
-  listo:       'Listo para recoger',
-  entregado:   'Entregado',
-  cancelado:   'Cancelado',
+const STATUS_LABEL: Record<string,string> = {
+  pendiente:'Pendiente', preparando:'En preparación', listo:'Listo para recoger',
+  entregado:'Entregado', cancelado:'Cancelado',
 };
-const STATUS_COLOR: Record<string, string> = {
-  pendiente:   '#D97706',
-  preparando:  '#2563EB',
-  listo:       '#7C3AED',
-  entregado:   '#15803D',
-  cancelado:   '#B91C1C',
+const STATUS_COLOR: Record<string,string> = {
+  pendiente:'#D97706', preparando:'#2563EB', listo:'#7C3AED',
+  entregado:'#15803D', cancelado:'#B91C1C',
 };
-const STATUS_BG: Record<string, string> = {
-  pendiente:   '#FEF3C7',
-  preparando:  '#EFF6FF',
-  listo:       '#F5F3FF',
-  entregado:   '#F0FDF4',
-  cancelado:   '#FEF2F2',
+const STATUS_BG: Record<string,string> = {
+  pendiente:'#FEF3C7', preparando:'#EFF6FF', listo:'#F5F3FF',
+  entregado:'#F0FDF4', cancelado:'#FEF2F2',
 };
+
+// Pre-calcular valores en frontmatter (evita Record<> en JSX)
+const ordersMapped = orders.map((o: any) => ({
+  ...o,
+  badgeColor: STATUS_COLOR[o.status] ?? '#6B7280',
+  badgeBg:    STATUS_BG[o.status]    ?? '#F3F4F6',
+  statusLabel: STATUS_LABEL[o.status] ?? o.status,
+  shortId: o.id.slice(0,8).toUpperCase(),
+}));
 ---
 <!DOCTYPE html>
 <html lang="es">
@@ -95,188 +93,95 @@ const STATUS_BG: Record<string, string> = {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet"/>
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      --cafe:         #2C1810;
-      --cafe-mid:     #5C3317;
-      --dorado:       #C9973A;
-      --dorado-claro: #E8C97A;
-      --dorado-pale:  #FDF0D5;
-      --crema:        #FDF6EC;
-      --crema-o:      #F5E8D0;
-      --crema-b:      #EDD9B0;
-      --texto:        #1A0F08;
-      --texto-m:      #5C3D1E;
-      --texto-s:      #9B7B4A;
-      --border:       #E8D5BC;
-      --white:        #FFFDF8;
-      --t:            0.22s cubic-bezier(0.4,0,0.2,1);
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --cafe:#2C1810;--cafe-mid:#5C3317;--dorado:#C9973A;--dorado-claro:#E8C97A;
+      --dorado-pale:#FDF0D5;--crema:#FDF6EC;--crema-o:#F5E8D0;--crema-b:#EDD9B0;
+      --texto:#1A0F08;--texto-m:#5C3D1E;--texto-s:#9B7B4A;
+      --border:#E8D5BC;--white:#FFFDF8;--t:0.22s cubic-bezier(0.4,0,0.2,1);
     }
-
-    html, body { min-height: 100vh; font-family: 'Jost', sans-serif; background: var(--crema); color: var(--texto); -webkit-font-smoothing: antialiased; }
-
-    /* ── NAV ── */
-    .nav { background: var(--cafe); position: sticky; top: 0; z-index: 100; border-bottom: 1px solid rgba(255,255,255,0.05); }
-    .nav-inner { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem; height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
-    .nav-brand { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; flex-shrink: 0; }
-    .nav-logo { width: 36px; height: 36px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
-    .nav-brand-name { font-family: 'Cormorant Garamond', serif; font-size: 1.15rem; font-weight: 600; color: var(--crema); }
-    .nav-links { display: flex; align-items: center; gap: 0.15rem; flex: 1; justify-content: center; }
-    .nav-link { display: flex; align-items: center; gap: 0.4rem; padding: 0.45rem 0.8rem; border-radius: 8px; color: rgba(253,246,236,0.6); text-decoration: none; font-size: 0.82rem; font-weight: 500; transition: all var(--t); white-space: nowrap; }
-    .nav-link svg { width: 14px; height: 14px; flex-shrink: 0; }
-    .nav-link:hover { background: rgba(201,151,58,0.12); color: var(--dorado-claro); }
-    .nav-link.active { background: rgba(201,151,58,0.18); color: var(--dorado-claro); font-weight: 600; }
-    .nav-right { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
-    .nav-greeting { font-size: 0.8rem; color: rgba(253,246,236,0.55); white-space: nowrap; }
-    .nav-greeting strong { color: var(--dorado-claro); font-weight: 600; }
-    .logout-btn-nav { padding: 0.38rem 0.8rem; border: 1px solid rgba(201,151,58,0.2); border-radius: 7px; background: transparent; color: rgba(253,246,236,0.5); font-family: 'Jost', sans-serif; font-size: 0.78rem; cursor: pointer; transition: all var(--t); }
-    .logout-btn-nav:hover { background: rgba(180,60,40,0.15); color: #f87171; border-color: rgba(180,60,40,0.35); }
-
-    /* ── MAIN ── */
-    .main { max-width: 860px; margin: 0 auto; padding: 2.75rem 1.5rem 5rem; }
-    .page-eyebrow { font-size: 0.68rem; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dorado); margin-bottom: 0.35rem; }
-    .page-title { font-family: 'Cormorant Garamond', serif; font-size: 2.4rem; font-weight: 600; color: var(--cafe); letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 0.5rem; }
-    .page-sub { font-size: 0.875rem; color: var(--texto-s); margin-bottom: 2.25rem; }
-
-    /* Filtros */
-    .filters { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.75rem; }
-    .filter-btn { padding: 0.38rem 1rem; border-radius: 99px; border: 1.5px solid var(--border); background: var(--white); font-family: 'Jost', sans-serif; font-size: 0.78rem; font-weight: 500; color: var(--texto-m); cursor: pointer; transition: all var(--t); }
-    .filter-btn:hover { border-color: var(--dorado); color: var(--dorado); }
-    .filter-btn.active { background: var(--dorado); border-color: var(--dorado); color: var(--cafe); font-weight: 600; }
-
-    /* Lista de pedidos */
-    .orders-list { display: flex; flex-direction: column; gap: 1.25rem; }
-
-    /* Card pedido */
-    .order-card { background: var(--white); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; transition: box-shadow var(--t); }
-    .order-card:hover { box-shadow: 0 4px 20px rgba(44,24,16,0.08); }
-
-    .order-header { padding: 1.1rem 1.5rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--crema-o); }
-    .order-id-wrap { display: flex; flex-direction: column; gap: 0.2rem; }
-    .order-id { font-size: 0.75rem; font-weight: 600; color: var(--texto-s); letter-spacing: 0.04em; }
-    .order-date { font-size: 0.8rem; color: var(--texto-s); }
-    .order-header-right { display: flex; align-items: center; gap: 0.75rem; }
-    .order-badge { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.85rem; border-radius: 99px; font-size: 0.72rem; font-weight: 600; }
-    .order-badge .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
-    .delivery-tag { font-size: 0.7rem; font-weight: 600; color: var(--texto-s); background: var(--crema-o); padding: 0.25rem 0.65rem; border-radius: 99px; border: 1px solid var(--border); letter-spacing: 0.04em; text-transform: uppercase; }
-
-    /* Items */
-    .order-items { padding: 1rem 1.5rem; display: flex; flex-direction: column; gap: 0.65rem; }
-    .order-item { display: flex; align-items: center; gap: 0.85rem; }
-    .item-thumb { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--crema-o); }
-    .item-thumb-placeholder { width: 44px; height: 44px; border-radius: 10px; flex-shrink: 0; background: var(--crema-o); display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
-    .item-info { flex: 1; min-width: 0; }
-    .item-name { font-size: 0.845rem; font-weight: 600; color: var(--cafe); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .item-qty { font-size: 0.75rem; color: var(--texto-s); margin-top: 0.1rem; }
-    .item-price { font-family: 'Jost', sans-serif; font-size: 0.875rem; font-weight: 600; color: var(--texto-m); white-space: nowrap; }
-
-    /* More items */
-    .more-items { font-size: 0.75rem; color: var(--texto-s); font-style: italic; padding: 0 1.5rem 0.5rem; }
-
-    /* Footer card */
-    .order-footer { padding: 0.9rem 1.5rem; border-top: 1px solid var(--crema-o); display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--crema); }
-    .order-notes { font-size: 0.78rem; color: var(--texto-s); font-style: italic; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .order-total-wrap { display: flex; align-items: baseline; gap: 0.4rem; }
-    .order-total-label { font-size: 0.72rem; color: var(--texto-s); }
-    .order-total { font-family: 'Cormorant Garamond', serif; font-size: 1.35rem; font-weight: 700; color: var(--cafe); }
-
-    /* Delivery address */
-    .order-address { display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.65rem 1.5rem; background: var(--dorado-pale); border-top: 1px solid var(--crema-b); }
-    .order-address svg { width: 14px; height: 14px; color: var(--dorado); flex-shrink: 0; margin-top: 2px; }
-    .order-address-text { font-size: 0.78rem; color: var(--texto-m); line-height: 1.4; }
-
-    /* Empty state */
-    .empty { background: var(--white); border: 1px solid var(--border); border-radius: 24px; padding: 4rem 2rem; display: flex; flex-direction: column; align-items: center; gap: 1rem; text-align: center; }
-    .empty-icon { font-size: 3.2rem; line-height: 1; margin-bottom: 0.5rem; }
-    .empty-title { font-family: 'Cormorant Garamond', serif; font-size: 1.6rem; font-weight: 700; color: var(--cafe); }
-    .empty-text { font-size: 0.875rem; color: var(--texto-s); max-width: 320px; line-height: 1.6; }
-    .btn-primary { display: inline-flex; align-items: center; gap: 0.5rem; background: var(--dorado); color: var(--cafe); font-family: 'Jost', sans-serif; font-weight: 700; font-size: 0.875rem; padding: 0.75rem 1.75rem; border-radius: 12px; text-decoration: none; transition: background var(--t), transform var(--t); margin-top: 0.5rem; border: none; cursor: pointer; }
-    .btn-primary:hover { background: var(--dorado-claro); transform: translateY(-1px); }
-
-    /* No results filter */
-    .no-filter { text-align: center; padding: 2.5rem 1rem; color: var(--texto-s); font-size: 0.875rem; }
-    .no-filter strong { display: block; font-family: 'Cormorant Garamond', serif; font-size: 1.2rem; color: var(--cafe); margin-bottom: 0.25rem; }
-
-    /* ── RESPONSIVE ── */
-    @media (max-width: 768px) {
-      .nav-inner { padding: 0 1rem; gap: 1rem; }
-      .nav-brand { flex-shrink: 0; }
-      .nav-links { display: none; }
-      .nav-greeting { display: none; }
-      .nav-right { gap: 0.5rem; }
-      .logout-btn-nav { font-size: 0.7rem; padding: 0.3rem 0.6rem; }
-      .main { padding: 2rem 1rem 3rem; }
-      .page-title { font-size: 1.8rem; }
-      .filters { gap: 0.4rem; margin-bottom: 1.25rem; }
-      .filter-btn { font-size: 0.72rem; padding: 0.32rem 0.8rem; }
-      .order-card { border-radius: 16px; }
-      .order-header { padding: 0.9rem 1rem; gap: 0.75rem; }
-      .order-id { font-size: 0.7rem; }
-      .order-date { font-size: 0.75rem; }
-      .order-badge { font-size: 0.65rem; padding: 0.25rem 0.7rem; }
-      .delivery-tag { font-size: 0.65rem; padding: 0.2rem 0.5rem; }
-      .order-items { padding: 0.8rem 1rem; gap: 0.5rem; }
-      .item-thumb { width: 40px; height: 40px; }
-      .item-name { font-size: 0.8rem; }
-      .item-qty { font-size: 0.7rem; }
-      .item-price { font-size: 0.8rem; }
-      .more-items { font-size: 0.7rem; padding-left: 1rem; padding-right: 1rem; }
-      .order-footer { padding: 0.8rem 1rem; gap: 0.75rem; flex-direction: column; align-items: flex-start; }
-      .order-notes { max-width: none; font-size: 0.75rem; }
-      .order-total-label { font-size: 0.68rem; }
-      .order-total { font-size: 1.2rem; }
-      .order-address { padding: 0.5rem 1rem; gap: 0.35rem; }
-      .order-address svg { width: 12px; height: 12px; }
-      .order-address-text { font-size: 0.75rem; }
-      .empty { padding: 3rem 1.5rem; }
-      .empty-icon { font-size: 2.5rem; }
-      .empty-title { font-size: 1.3rem; }
-      .btn-primary { font-size: 0.8rem; padding: 0.65rem 1.5rem; }
+    html,body{min-height:100vh;font-family:'Jost',sans-serif;background:var(--crema);color:var(--texto);-webkit-font-smoothing:antialiased}
+    .nav{background:var(--cafe);position:sticky;top:0;z-index:100}
+    .nav-inner{max-width:1100px;margin:0 auto;padding:0 1.5rem;height:64px;display:flex;align-items:center;justify-content:space-between;gap:1.5rem}
+    .nav-brand{display:flex;align-items:center;gap:.6rem;text-decoration:none;flex-shrink:0}
+    .nav-logo{width:36px;height:36px;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+    .nav-brand-name{font-family:'Cormorant Garamond',serif;font-size:1.15rem;font-weight:600;color:var(--crema)}
+    .nav-links{display:flex;align-items:center;gap:.15rem;flex:1;justify-content:center}
+    .nav-link{display:flex;align-items:center;gap:.4rem;padding:.45rem .8rem;border-radius:8px;color:rgba(253,246,236,.6);text-decoration:none;font-size:.82rem;font-weight:500;transition:all var(--t);white-space:nowrap}
+    .nav-link svg{width:14px;height:14px;flex-shrink:0}
+    .nav-link:hover{background:rgba(201,151,58,.12);color:var(--dorado-claro)}
+    .nav-link.active{background:rgba(201,151,58,.18);color:var(--dorado-claro);font-weight:600}
+    .nav-right{display:flex;align-items:center;gap:.75rem;flex-shrink:0}
+    .nav-greeting{font-size:.8rem;color:rgba(253,246,236,.55);white-space:nowrap}
+    .nav-greeting strong{color:var(--dorado-claro);font-weight:600}
+    .logout-btn{padding:.38rem .8rem;border:1px solid rgba(201,151,58,.2);border-radius:7px;background:transparent;color:rgba(253,246,236,.5);font-family:'Jost',sans-serif;font-size:.78rem;cursor:pointer;transition:all var(--t)}
+    .logout-btn:hover{background:rgba(180,60,40,.15);color:#f87171;border-color:rgba(180,60,40,.35)}
+    .hamburger-btn{display:none;width:32px;height:32px;border:none;background:transparent;color:var(--crema);cursor:pointer;padding:0;align-items:center;justify-content:center}
+    .hamburger-btn svg{width:24px;height:24px}
+    .mobile-menu{display:none;position:fixed;top:64px;left:0;right:0;background:var(--cafe);border-bottom:2px solid var(--dorado);z-index:99;padding:1rem 0;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+    .mobile-menu.open{display:block}
+    .mobile-menu-item{display:flex;align-items:center;gap:.6rem;padding:.85rem 1.5rem;color:rgba(253,246,236,.7);text-decoration:none;font-size:.9rem;font-weight:500;border-left:3px solid transparent;transition:all var(--t);width:100%;background:none;border-top:none;border-right:none;border-bottom:none;cursor:pointer;font-family:'Jost',sans-serif}
+    .mobile-menu-item:hover{background:rgba(201,151,58,.12);color:var(--dorado-claro);border-left-color:var(--dorado)}
+    .mobile-menu-item.active{background:rgba(201,151,58,.18);color:var(--dorado-claro);border-left-color:var(--dorado)}
+    .mobile-menu-item svg{width:18px;height:18px;flex-shrink:0}
+    .main{max-width:860px;margin:0 auto;padding:2.75rem 1.5rem 5rem}
+    .page-eyebrow{font-size:.68rem;letter-spacing:.22em;text-transform:uppercase;color:var(--dorado);margin-bottom:.35rem}
+    .page-title{font-family:'Cormorant Garamond',serif;font-size:2.4rem;font-weight:600;color:var(--cafe);letter-spacing:-.02em;line-height:1.15;margin-bottom:.5rem}
+    .page-sub{font-size:.875rem;color:var(--texto-s);margin-bottom:2.25rem}
+    .filters{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:1.75rem}
+    .filter-btn{padding:.38rem 1rem;border-radius:99px;border:1.5px solid var(--border);background:var(--white);font-family:'Jost',sans-serif;font-size:.78rem;font-weight:500;color:var(--texto-m);cursor:pointer;transition:all var(--t)}
+    .filter-btn:hover{border-color:var(--dorado);color:var(--dorado)}
+    .filter-btn.active{background:var(--dorado);border-color:var(--dorado);color:var(--cafe);font-weight:600}
+    .orders-list{display:flex;flex-direction:column;gap:1.25rem}
+    .order-card{background:var(--white);border:1px solid var(--border);border-radius:20px;overflow:hidden;transition:box-shadow var(--t)}
+    .order-card:hover{box-shadow:0 4px 20px rgba(44,24,16,.08)}
+    .order-header{padding:1.1rem 1.5rem;display:flex;align-items:center;justify-content:space-between;gap:1rem;border-bottom:1px solid var(--crema-o)}
+    .order-id-wrap{display:flex;flex-direction:column;gap:.2rem}
+    .order-id{font-size:.75rem;font-weight:600;color:var(--texto-s);letter-spacing:.04em}
+    .order-date{font-size:.8rem;color:var(--texto-s)}
+    .order-header-right{display:flex;align-items:center;gap:.75rem}
+    .order-badge{display:inline-flex;align-items:center;gap:.4rem;padding:.3rem .85rem;border-radius:99px;font-size:.72rem;font-weight:600}
+    .order-badge .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+    .delivery-tag{font-size:.7rem;font-weight:600;color:var(--texto-s);background:var(--crema-o);padding:.25rem .65rem;border-radius:99px;border:1px solid var(--border);letter-spacing:.04em;text-transform:uppercase}
+    .order-items{padding:1rem 1.5rem;display:flex;flex-direction:column;gap:.65rem}
+    .order-item{display:flex;align-items:center;gap:.85rem}
+    .item-thumb{width:44px;height:44px;border-radius:10px;object-fit:cover;flex-shrink:0;background:var(--crema-o)}
+    .item-thumb-placeholder{width:44px;height:44px;border-radius:10px;flex-shrink:0;background:var(--crema-o);display:flex;align-items:center;justify-content:center;font-size:1.2rem}
+    .item-info{flex:1;min-width:0}
+    .item-name{font-size:.845rem;font-weight:600;color:var(--cafe);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .item-qty{font-size:.75rem;color:var(--texto-s);margin-top:.1rem}
+    .item-price{font-family:'Jost',sans-serif;font-size:.875rem;font-weight:600;color:var(--texto-m);white-space:nowrap}
+    .more-items{font-size:.75rem;color:var(--texto-s);font-style:italic;padding:0 1.5rem .5rem}
+    .order-footer{padding:.9rem 1.5rem;border-top:1px solid var(--crema-o);display:flex;align-items:center;justify-content:space-between;gap:1rem;background:var(--crema)}
+    .order-notes{font-size:.78rem;color:var(--texto-s);font-style:italic;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .order-total-wrap{display:flex;align-items:baseline;gap:.4rem}
+    .order-total-label{font-size:.72rem;color:var(--texto-s)}
+    .order-total{font-family:'Cormorant Garamond',serif;font-size:1.35rem;font-weight:700;color:var(--cafe)}
+    .order-address{display:flex;align-items:flex-start;gap:.45rem;padding:.65rem 1.5rem;background:var(--dorado-pale);border-top:1px solid var(--crema-b)}
+    .order-address svg{width:14px;height:14px;color:var(--dorado);flex-shrink:0;margin-top:2px}
+    .order-address-text{font-size:.78rem;color:var(--texto-m);line-height:1.4}
+    .empty{background:var(--white);border:1px solid var(--border);border-radius:24px;padding:4rem 2rem;display:flex;flex-direction:column;align-items:center;gap:1rem;text-align:center}
+    .empty-icon{font-size:3.2rem;line-height:1;margin-bottom:.5rem}
+    .empty-title{font-family:'Cormorant Garamond',serif;font-size:1.6rem;font-weight:700;color:var(--cafe)}
+    .empty-text{font-size:.875rem;color:var(--texto-s);max-width:320px;line-height:1.6}
+    .btn-primary{display:inline-flex;align-items:center;gap:.5rem;background:var(--dorado);color:var(--cafe);font-family:'Jost',sans-serif;font-weight:700;font-size:.875rem;padding:.75rem 1.75rem;border-radius:12px;text-decoration:none;transition:background var(--t),transform var(--t);margin-top:.5rem;border:none;cursor:pointer}
+    .btn-primary:hover{background:var(--dorado-claro);transform:translateY(-1px)}
+    .no-filter{text-align:center;padding:2.5rem 1rem;color:var(--texto-s);font-size:.875rem}
+    .no-filter strong{display:block;font-family:'Cormorant Garamond',serif;font-size:1.2rem;color:var(--cafe);margin-bottom:.25rem}
+    @media(max-width:768px){
+      .nav-links{display:none}.nav-greeting{display:none}
+      .hamburger-btn{display:flex}
+      .main{padding:2rem 1rem 3rem}
+      .page-title{font-size:1.8rem}
+      .order-footer{flex-direction:column;align-items:flex-start}
+      .order-notes{max-width:none}
     }
-
-    @media (max-width: 480px) {
-      .nav-inner { height: 56px; padding: 0 0.75rem; }
-      .nav-logo { width: 32px; height: 32px; font-size: 0.95rem; }
-      .nav-brand-name { display: none; }
-      .logout-btn-nav { font-size: 0.65rem; padding: 0.25rem 0.5rem; }
-      .main { padding: 1.5rem 0.75rem 2.5rem; max-width: 100%; }
-      .page-eyebrow { font-size: 0.65rem; margin-bottom: 0.25rem; }
-      .page-title { font-size: 1.5rem; margin-bottom: 0.35rem; }
-      .page-sub { font-size: 0.8rem; margin-bottom: 1.5rem; }
-      .filters { gap: 0.35rem; margin-bottom: 1rem; }
-      .filter-btn { font-size: 0.68rem; padding: 0.28rem 0.7rem; }
-      .orders-list { gap: 0.95rem; }
-      .order-card { border-radius: 12px; }
-      .order-header { padding: 0.8rem 0.75rem; gap: 0.5rem; }
-      .order-id { font-size: 0.68rem; }
-      .order-date { font-size: 0.72rem; }
-      .order-header-right { gap: 0.5rem; }
-      .order-badge { font-size: 0.6rem; padding: 0.2rem 0.6rem; }
-      .delivery-tag { font-size: 0.6rem; padding: 0.18rem 0.45rem; }
-      .order-items { padding: 0.65rem 0.75rem; gap: 0.45rem; }
-      .order-item { gap: 0.6rem; }
-      .item-thumb { width: 38px; height: 38px; border-radius: 8px; }
-      .item-info { min-width: 0; }
-      .item-name { font-size: 0.75rem; }
-      .item-qty { font-size: 0.68rem; }
-      .item-price { font-size: 0.75rem; }
-      .more-items { font-size: 0.68rem; padding: 0 0.75rem; margin-top: 0.25rem; }
-      .order-footer { padding: 0.75rem 0.75rem; gap: 0.5rem; flex-direction: column; align-items: flex-start; }
-      .order-notes { max-width: 100%; font-size: 0.72rem; white-space: normal; }
-      .order-total-wrap { flex-direction: column; gap: 0.2rem; }
-      .order-total-label { font-size: 0.65rem; }
-      .order-total { font-size: 1.1rem; }
-      .order-address { padding: 0.45rem 0.75rem; gap: 0.3rem; }
-      .order-address svg { width: 11px; height: 11px; margin-top: 1px; }
-      .order-address-text { font-size: 0.72rem; }
-      .empty { border-radius: 16px; padding: 2.5rem 1rem; }
-      .empty-icon { font-size: 2rem; margin-bottom: 0.4rem; }
-      .empty-title { font-size: 1.2rem; }
-      .empty-text { font-size: 0.8rem; max-width: 280px; }
-      .btn-primary { font-size: 0.75rem; padding: 0.6rem 1.2rem; margin-top: 0.4rem; }
-      .no-filter { padding: 2rem 0.75rem; font-size: 0.8rem; }
-      .no-filter strong { font-size: 1.1rem; margin-bottom: 0.2rem; }
+    @media(max-width:480px){
+      .nav-inner{height:56px;padding:0 .75rem}
+      .nav-brand-name{display:none}
+      .logout-btn{display:none}
+      .main{padding:1.5rem .75rem 2.5rem}
+      .page-title{font-size:1.5rem}
     }
   </style>
 </head>
@@ -290,42 +195,58 @@ const STATUS_BG: Record<string, string> = {
     </a>
     <div class="nav-links">
       <a href="/tienda" class="nav-link">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-        Inicio
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Inicio
       </a>
       <a href="/tienda/pedidos" class="nav-link active">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-        Mis Pedidos
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"/></svg>Mis Pedidos
       </a>
       <a href="/tienda/entregas" class="nav-link">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-        Entregas
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas
       </a>
       <a href="/tienda/perfil" class="nav-link">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-        Perfil
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Perfil
       </a>
     </div>
     <div class="nav-right">
       <span class="nav-greeting">Hola, <strong>{firstName}</strong></span>
-      <button class="logout-btn-nav" onclick="doLogout()">Salir</button>
+      <button class="logout-btn" id="logout-btn">Salir</button>
+      <button class="hamburger-btn" id="hamburger-btn" onclick="toggleMobileMenu()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
     </div>
   </div>
 </nav>
+
+<div class="mobile-menu" id="mobile-menu">
+  <a href="/tienda" class="mobile-menu-item">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Inicio
+  </a>
+  <a href="/tienda/pedidos" class="mobile-menu-item active">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"/></svg>Mis Pedidos
+  </a>
+  <a href="/tienda/entregas" class="mobile-menu-item">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>Entregas
+  </a>
+  <a href="/tienda/perfil" class="mobile-menu-item">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Perfil
+  </a>
+  <button class="mobile-menu-item" style="color:#f87171" onclick="doLogout()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Salir
+  </button>
+</div>
 
 <main class="main">
   <p class="page-eyebrow">✦ Tu historial</p>
   <h1 class="page-title">Mis pedidos</h1>
   <p class="page-sub">
-    {orders && orders.length > 0
-      ? `Tienes ${orders.length} pedido${orders.length !== 1 ? 's' : ''} en total`
+    {ordersMapped.length > 0
+      ? `Tienes ${ordersMapped.length} pedido${ordersMapped.length !== 1 ? 's' : ''} en total`
       : 'Aquí aparecerán todos tus pedidos'}
   </p>
 
-  {orders && orders.length > 0 ? (
+  {ordersMapped.length > 0 ? (
     <>
-      {/* Filtros */}
-      <div class="filters" id="filter-bar">
+      <div class="filters">
         <button class="filter-btn active" data-filter="todos" onclick="filterOrders('todos')">Todos</button>
         <button class="filter-btn" data-filter="pendiente"  onclick="filterOrders('pendiente')">Pendientes</button>
         <button class="filter-btn" data-filter="preparando" onclick="filterOrders('preparando')">En preparación</button>
@@ -333,42 +254,32 @@ const STATUS_BG: Record<string, string> = {
         <button class="filter-btn" data-filter="entregado"  onclick="filterOrders('entregado')">Entregados</button>
         <button class="filter-btn" data-filter="cancelado"  onclick="filterOrders('cancelado')">Cancelados</button>
       </div>
-
       <div class="orders-list" id="orders-list">
-        {orders.map((order: any) => {
-          const items = order.order_items ?? [];
+        {ordersMapped.map((order: any) => {
+          const items   = order.order_items ?? [];
           const visible = items.slice(0, 3);
           const extra   = items.length - 3;
-          const badgeColor = STATUS_COLOR[order.status] ?? '#6B7280';
-          const badgeBg    = STATUS_BG[order.status]    ?? '#F3F4F6';
-          const label      = STATUS_LABEL[order.status]  ?? order.status;
-          const shortId    = order.id.slice(0, 8).toUpperCase();
           return (
             <div class="order-card" data-status={order.status}>
-              {/* Header */}
               <div class="order-header">
                 <div class="order-id-wrap">
-                  <span class="order-id">#{shortId}</span>
+                  <span class="order-id">#{order.shortId}</span>
                   <span class="order-date">{fmtDate(order.created_at)}</span>
                 </div>
                 <div class="order-header-right">
-                  <span class="delivery-tag">
-                    {order.delivery_type === 'delivery' ? '🛵 Domicilio' : '🏪 Recoger'}
-                  </span>
-                  <span class="order-badge" style={'background:' + badgeBg + ';color:' + badgeColor}>
-                    <span class="dot" style={'background:' + badgeColor}></span>
-                    {label}
+                  <span class="delivery-tag">{order.delivery_type === 'delivery' ? '🛵 Domicilio' : '🏪 Recoger'}</span>
+                  <span class="order-badge" style={'background:' + order.badgeBg + ';color:' + order.badgeColor}>
+                    <span class="dot" style={'background:' + order.badgeColor}></span>
+                    {order.statusLabel}
                   </span>
                 </div>
               </div>
-
-              {/* Items */}
               {visible.length > 0 && (
                 <div class="order-items">
                   {visible.map((item: any) => (
                     <div class="order-item">
                       {item.products?.image_url
-                        ? <img class="item-thumb" src={item.products.image_url} alt={item.products?.name ?? ''} />
+                        ? <img class="item-thumb" src={item.products.image_url} alt={item.products?.name ?? ''}/>
                         : <div class="item-thumb-placeholder">🍞</div>
                       }
                       <div class="item-info">
@@ -380,23 +291,15 @@ const STATUS_BG: Record<string, string> = {
                   ))}
                 </div>
               )}
-              {extra > 0 && (
-                <p class="more-items">+ {extra} producto{extra !== 1 ? 's' : ''} más</p>
-              )}
-
-              {/* Dirección delivery */}
+              {extra > 0 && <p class="more-items">+ {extra} producto{extra !== 1 ? 's' : ''} más</p>}
               {order.delivery_type === 'delivery' && order.delivery_address && (
                 <div class="order-address">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg>
                   <span class="order-address-text">{order.delivery_address}</span>
                 </div>
               )}
-
-              {/* Footer */}
               <div class="order-footer">
-                <span class="order-notes">
-                  {order.notes ? `"${order.notes}"` : ''}
-                </span>
+                <span class="order-notes">{order.notes ? '"' + order.notes + '"' : ''}</span>
                 <div class="order-total-wrap">
                   <span class="order-total-label">Total</span>
                   <span class="order-total">{fmtCurrency(order.total ?? 0)}</span>
@@ -415,38 +318,49 @@ const STATUS_BG: Record<string, string> = {
       <div class="empty-icon">🛍️</div>
       <p class="empty-title">Sin pedidos todavía</p>
       <p class="empty-text">Cuando realices tu primer pedido aparecerá aquí con todos los detalles.</p>
-      <a href="/tienda" class="btn-primary">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:16px;height:16px"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>
-        Ver catálogo
-      </a>
+      <a href="/tienda" class="btn-primary">Ver catálogo</a>
     </div>
   )}
 </main>
 
 <script>
-function doLogout() {
+// @ts-nocheck
+// Sincronizar nombre desde localStorage
+(function() {
+  var savedName = localStorage.getItem('milagro_full_name');
+  if (savedName) {
+    var greet = document.querySelector('.nav-greeting strong');
+    if (greet) {
+      greet.textContent = savedName.split(' ')[0];
+    }
+  }
+})();
+
+window.toggleMobileMenu = function() {
+  document.getElementById('mobile-menu').classList.toggle('open');
+};
+window.doLogout = function() {
   document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
   document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+  localStorage.removeItem('milagro_full_name');
   window.location.href = '/auth/login';
-}
+};
+document.getElementById('logout-btn')?.addEventListener('click', window.doLogout);
 
-function filterOrders(status: any) {
-  // Actualizar botones
-  document.querySelectorAll('.filter-btn').forEach((btn: any) => {
+window.filterOrders = function(status) {
+  document.querySelectorAll('.filter-btn').forEach(function(btn) {
     btn.classList.toggle('active', btn.dataset.filter === status);
   });
-
-  const cards = document.querySelectorAll('.order-card');
-  let visible = 0;
-  cards.forEach((card: any) => {
-    const show = status === 'todos' || card.dataset.status === status;
+  var cards = document.querySelectorAll('.order-card');
+  var visible = 0;
+  cards.forEach(function(card) {
+    var show = status === 'todos' || card.dataset.status === status;
     card.style.display = show ? '' : 'none';
     if (show) visible++;
   });
-
-  const noFilter = document.getElementById('no-filter');
-  if (noFilter) (noFilter as any).style.display = visible === 0 ? '' : 'none';
-}
+  var nf = document.getElementById('no-filter');
+  if (nf) nf.style.display = visible === 0 ? '' : 'none';
+};
 </script>
 </body>
 </html>

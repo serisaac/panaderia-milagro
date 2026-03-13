@@ -6,10 +6,26 @@ const publicRoutes = [
   '/auth/register',
 ]
 
+const protectedButValidatedInternallyRoutes = [
+  '/tienda',
+  '/tienda/index',
+  '/tienda/perfil',
+  '/tienda/pedidos',
+  '/tienda/entregas',
+]
+
 export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url
 
   if (publicRoutes.includes(pathname)) {
+    return next()
+  }
+
+  const isProtectedButValidated = protectedButValidatedInternallyRoutes.some(
+    route => pathname === route || pathname.startsWith(route + '/')
+  )
+
+  if (isProtectedButValidated) {
     return next()
   }
 

@@ -314,12 +314,15 @@ const unavailProds   = products.filter(p => !p.is_available).length;
       </div>
       <div class="fld">
         <label>Imagen</label>
-        <div class="img-tabs">
-          <button type="button" class="img-tab active" onclick="setImgTab('url',this)">🔗 URL</button>
-          <button type="button" class="img-tab" onclick="setImgTab('file',this)">📁 Archivo</button>
+        <div style="display:flex;gap:.5rem;margin-bottom:.75rem;">
+          <label style="flex:1;cursor:pointer;">
+            <input type="file" id="f-img-file" accept="image/*" onchange="previewFile(this)" style="display:none;"/>
+            <span style="display:inline-flex;align-items:center;gap:.4rem;padding:.55rem .85rem;background:var(--cafe);color:var(--crema);border-radius:9px;font-size:.85rem;font-weight:500;cursor:pointer;">
+              📁 Seleccionar imagen
+            </span>
+          </label>
+          <button type="button" class="act-btn" onclick="document.getElementById('f-img-file').value='';document.getElementById('img-preview').innerHTML='🍞';" style="padding:.55rem .85rem;">Limpiar</button>
         </div>
-        <div id="img-url-wrap"><input type="url" id="f-img-url" placeholder="https://..." oninput="previewUrl(this.value)"/></div>
-        <div id="img-file-wrap" style="display:none"><input type="file" id="f-img-file" accept="image/*" onchange="previewFile(this)"/></div>
         <div class="img-preview" id="img-preview">🍞</div>
       </div>
       <div class="fld">
@@ -392,7 +395,7 @@ window.openCreate = function() {
   document.getElementById('f-desc').value = '';
   document.getElementById('f-price').value = '';
   document.getElementById('f-cat').value = '';
-  document.getElementById('f-img-url').value = '';
+  document.getElementById('f-img-file').value = '';
   document.getElementById('img-preview').innerHTML = '🍞';
   document.getElementById('f-avail').classList.add('on');
   document.getElementById('modal-form').classList.add('open');
@@ -406,7 +409,7 @@ window.openEditById = function(id) {
   document.getElementById('f-desc').value = p.description || '';
   document.getElementById('f-price').value = p.price || '';
   document.getElementById('f-cat').value = p.category_id || '';
-  document.getElementById('f-img-url').value = p.image_url || '';
+  document.getElementById('f-img-file').value = '';
   var prev = document.getElementById('img-preview');
   prev.innerHTML = p.image_url ? '<img src="' + p.image_url + '" alt=""/>' : '🍞';
   if (p.is_available) {
@@ -418,10 +421,6 @@ window.openEditById = function(id) {
 };
 window.setImgTab = function(mode, btn) {
   imgMode = mode;
-  document.querySelectorAll('.img-tab').forEach(function(t) { t.classList.remove('active'); });
-  btn.classList.add('active');
-  document.getElementById('img-url-wrap').style.display = mode === 'url' ? '' : 'none';
-  document.getElementById('img-file-wrap').style.display = mode === 'file' ? '' : 'none';
 };
 window.previewUrl = function(url) {
   var prev = document.getElementById('img-preview');
@@ -440,28 +439,33 @@ window.saveProduct = async function() {
   var catId = document.getElementById('f-cat').value || null;
   var avail = document.getElementById('f-avail').classList.contains('on');
   if (!name || isNaN(price)) { alert('Nombre y precio son obligatorios.'); return; }
-  var imgUrl = document.getElementById('f-img-url').value.trim() || null;
-  if (imgMode === 'file') {
-    var file = document.getElementById('f-img-file').files && document.getElementById('f-img-file').files[0];
-    if (file) {
-      try {
-        var { createClient: cc } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm');
-        var sb2 = cc(SB_URL, SB_ANON);
-        var ext  = file.name.split('.').pop();
-        var path = 'products/' + Date.now() + '.' + ext;
-        var { error: upErr } = await sb2.storage.from('product-images').upload(path, file, { upsert: true });
-        if (upErr) throw upErr;
-        imgUrl = sb2.storage.from('product-images').getPublicUrl(path).data.publicUrl;
-      } catch(e) { alert('Error al subir imagen'); return; }
-    }
-  }
+  
+  var imgUrl = null;
+  var file = document.getElementById('f-img-file').files && document.getElementById('f-img-file').files[0];
+  
   var { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm');
   var sb = createClient(SB_URL, SB_ANON);
+  
+  if (file) {
+    try {
+      var ext  = file.name.split('.').pop();
+      var path = 'products/' + Date.now() + '_' + Math.random().toString(36).substr(2, 9) + '.' + ext;
+      var { data: uploadData, error: upErr } = await sb.storage.from('product-images').upload(path, file);
+      if (upErr) throw upErr;
+      var { data: publicUrlData } = sb.storage.from('product-images').getPublicUrl(path);
+      imgUrl = publicUrlData.publicUrl;
+    } catch(e) { 
+      console.error('Upload error:', e);
+      alert('Error al subir imagen. Intenta de nuevo.'); 
+      return; 
+    }
+  }
+  
   var payload = { name: name, description: desc || null, price: price, category_id: catId, is_available: avail, image_url: imgUrl };
   var result = id
     ? await sb.from('products').update(payload).eq('id', id)
     : await sb.from('products').insert(payload);
-  if (result.error) { alert('Error: ' + result.error.message); return; }
+  if (result.error) { alert('Error al guardar: ' + result.error.message); return; }
   window.closeModal('modal-form');
   window.location.reload();
 };
