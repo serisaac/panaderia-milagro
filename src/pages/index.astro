@@ -13,7 +13,6 @@
 </head>
 <body>
 
-<!-- CURSOR ELEGANTE: retícula dorada en lugar de los dos círculos -->
 <div id="cur-dot"></div>
 <div id="cur-cross">
   <span class="cc-h"></span>
@@ -230,7 +229,6 @@
   <div class="footer-copy">© 2026 Panadería Milagro — Hecho con ♥ en Mazatlán.</div>
 </footer>
 
-<!-- OVERLAY DE TRANSICIÓN para scroll animado -->
 <div id="scroll-flash"></div>
 
 <style is:global>
@@ -246,31 +244,12 @@ body{background:var(--c0);color:var(--cream);font-family:'DM Sans',sans-serif;ov
 body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");opacity:.028;pointer-events:none;z-index:9997}
 
 /* ── CURSOR ELEGANTE ── */
-#cur-dot{
-  width:5px;height:5px;
-  background:var(--gold2);
-  border-radius:50%;
-  position:fixed;top:0;left:0;
-  pointer-events:none;z-index:9999;
-  transition:transform .1s ease,opacity .2s;
-  will-change:transform;
-}
-#cur-cross{
-  position:fixed;top:0;left:0;
-  width:28px;height:28px;
-  pointer-events:none;z-index:9998;
-  transition:transform .06s linear,width .25s ease,height .25s ease,opacity .2s;
-  will-change:transform;
-}
+#cur-dot{width:5px;height:5px;background:var(--gold2);border-radius:50%;position:fixed;top:0;left:0;pointer-events:none;z-index:9999;transition:transform .1s ease,opacity .2s;will-change:transform}
+#cur-cross{position:fixed;top:0;left:0;width:28px;height:28px;pointer-events:none;z-index:9998;transition:transform .06s linear,width .25s ease,height .25s ease,opacity .2s;will-change:transform}
 .cc-h,.cc-v{position:absolute;background:rgba(201,151,58,.55);transition:background .2s}
 .cc-h{top:50%;left:0;right:0;height:1px;transform:translateY(-50%)}
 .cc-v{left:50%;top:0;bottom:0;width:1px;transform:translateX(-50%)}
-.cc-ring{
-  position:absolute;inset:0;
-  border-radius:50%;
-  border:1px solid rgba(201,151,58,.35);
-  transition:transform .35s cubic-bezier(.2,1,.3,1),border-color .2s;
-}
+.cc-ring{position:absolute;inset:0;border-radius:50%;border:1px solid rgba(201,151,58,.35);transition:transform .35s cubic-bezier(.2,1,.3,1),border-color .2s}
 body.cur-hover #cur-dot{transform:scale(3);background:var(--gold)}
 body.cur-hover #cur-cross{width:48px;height:48px}
 body.cur-hover .cc-ring{transform:scale(.55);border-color:rgba(201,151,58,.9)}
@@ -294,7 +273,7 @@ body.cur-hover .cc-h,body.cur-hover .cc-v{background:rgba(201,151,58,.8)}
 .btn-fill{font-size:.77rem;letter-spacing:.1em;text-transform:uppercase;color:var(--c0);background:linear-gradient(135deg,var(--gold),var(--gold2));border-radius:100px;padding:.52rem 1.35rem;text-decoration:none;font-weight:500;transition:all .2s}
 .btn-fill:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(201,151,58,.3)}
 
-/* ── NAV HAMBURGUESA ── */
+/* ── HAMBURGUESA ── */
 .nav-hamburger{display:none;flex-direction:column;gap:5px;background:none;border:none;cursor:pointer;padding:.4rem;z-index:210;transition:all .3s}
 .nav-hamburger span{display:block;width:22px;height:2px;background:rgba(201,151,58,.8);border-radius:2px;transition:all .3s cubic-bezier(.4,0,.2,1)}
 .nav-hamburger.open span:nth-child(1){transform:translateY(7px) rotate(45deg)}
@@ -308,21 +287,10 @@ body.cur-hover .cc-h,body.cur-hover .cc-v{background:rgba(201,151,58,.8)}
 .nav-mobile-ctas{display:flex;flex-direction:column;align-items:center;gap:.85rem;width:100%;max-width:260px}
 .nav-mobile .btn-ghost,.nav-mobile .btn-fill{width:100%;text-align:center;padding:.75rem 1.5rem;font-size:.82rem}
 
-/* ── SCROLL FLASH OVERLAY ── */
-#scroll-flash{
-  position:fixed;inset:0;
-  background:radial-gradient(ellipse 60% 40% at 50% 50%,rgba(201,151,58,.08) 0%,transparent 70%);
-  pointer-events:none;z-index:190;
-  opacity:0;transition:opacity .15s ease;
-}
+/* ── SCROLL FLASH ── */
+#scroll-flash{position:fixed;inset:0;background:radial-gradient(ellipse 60% 40% at 50% 50%,rgba(201,151,58,.08) 0%,transparent 70%);pointer-events:none;z-index:190;opacity:0;transition:opacity .15s ease}
 #scroll-flash.active{opacity:1}
-
-/* ── SECTION HIGHLIGHT ── */
-@keyframes sectionPulse{
-  0%{box-shadow:inset 0 0 0 2px rgba(201,151,58,0)}
-  30%{box-shadow:inset 0 0 0 2px rgba(201,151,58,.22)}
-  100%{box-shadow:inset 0 0 0 2px rgba(201,151,58,0)}
-}
+@keyframes sectionPulse{0%{box-shadow:inset 0 0 0 2px rgba(201,151,58,0)}30%{box-shadow:inset 0 0 0 2px rgba(201,151,58,.22)}100%{box-shadow:inset 0 0 0 2px rgba(201,151,58,0)}}
 .section-arrive{animation:sectionPulse 1.2s ease forwards}
 
 /* ── HERO ── */
@@ -456,139 +424,95 @@ footer{border-top:1px solid rgba(201,151,58,.1);padding:2.8rem 4rem;display:flex
 
 @keyframes fadeUp{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}
 
-/* ═══════════════════════════════════════════
-   RESPONSIVE MÓVIL — max-width: 768px
-   ═══════════════════════════════════════════ */
+/* ═══════════════════════════════════════
+   RESPONSIVE MÓVIL
+   ═══════════════════════════════════════ */
 @media(max-width:768px){
+  /* ━━ CURSOR: ocultar en móvil/touch ━━ */
+  body{cursor:auto !important}
+  #cur-dot,#cur-cross{display:none !important}
 
-  /* ── NAV ── */
   #nav{padding:1rem 1.25rem}
   #nav.scrolled{padding:.85rem 1.25rem}
   .nav-links{display:none}
   .nav-ctas{display:none}
   .nav-hamburger{display:flex}
 
-  /* ── HERO ── */
-  /* Reducimos padding para que quepa bien en 740px de alto */
   .hero{padding:5rem 1.25rem 7rem;min-height:100svh}
-
-  /* Título: clamp ajustado para 360px de ancho */
   .hero-title{font-size:clamp(3rem,18vw,4.8rem)}
-
-  /* Badge: texto más pequeño para que no desborde */
   .hero-badge{font-size:.58rem;letter-spacing:.14em;padding:.32rem .85rem;margin-bottom:1.4rem}
-
-  /* Sub-row: reducimos las líneas decorativas */
   .hero-sub-row{gap:.6rem;margin:1rem 0 2rem}
   .h-line{width:28px}
   .hero-sub{font-size:.95rem}
-
-  /* CTAs: columna en pantallas muy pequeñas */
   .hero-ctas{flex-direction:column;align-items:center;gap:.75rem}
   .hbtn-main,.hbtn-sec{width:100%;max-width:260px;justify-content:center;padding:.9rem 1.5rem}
-
-  /* Marquee: bajamos el bottom para que no tape los CTAs */
   .marquee-wrap{bottom:2rem}
-
-  /* Scroll hint: ocultar en móvil (no tiene sentido en touch) */
   .scroll-hint{display:none}
 
-  /* ── ABOUT ── */
-  .about{
-    grid-template-columns:1fr;
-    gap:3rem;
-    padding:5rem 1.5rem;
-  }
-  .about-right{
-    grid-template-columns:1fr 1fr;
-    gap:.8rem;
-  }
-  /* Quitamos el offset en móvil para que no queden raros */
+  .about{grid-template-columns:1fr;gap:3rem;padding:5rem 1.5rem}
+  .about-right{grid-template-columns:1fr 1fr;gap:.8rem}
   .stat-box.offset{margin-top:0}
 
-  /* ── PRODUCTS ── */
   .products-section{padding:2rem 1.25rem 5rem}
   .products-header{flex-direction:column;align-items:flex-start;gap:.75rem;margin-bottom:2rem}
-  /* Cambiamos grid a columna única en móvil */
-  .products-grid{
-    grid-template-columns:1fr;
-    grid-template-rows:auto;
-    gap:.85rem;
-  }
+  .products-grid{grid-template-columns:1fr;grid-template-rows:auto;gap:.85rem}
   .prod-card{height:180px}
   .prod-card.large{grid-row:span 1;height:220px}
   .prod-card.large .prod-name{font-size:1.4rem}
 
-  /* ── CTA BAND ── */
-  .cta-band{
-    margin:0 1.25rem;
-    padding:2.5rem 1.5rem;
-    flex-direction:column;
-    align-items:flex-start;
-    gap:1.5rem;
-    border-radius:20px;
-  }
+  .cta-band{margin:0 1.25rem;padding:2.5rem 1.5rem;flex-direction:column;align-items:flex-start;gap:1.5rem;border-radius:20px}
   .cta-right{align-items:flex-start}
   .cta-sub{text-align:left;max-width:100%}
   .cta-btns{flex-direction:column;width:100%;gap:.6rem}
   .btn-lg{text-align:center;width:100%}
 
-  /* ── FEATURES ── */
   .features-section{padding:5rem 0}
   .feat-inner{padding:0 1.25rem}
   .features-grid{grid-template-columns:1fr;gap:1rem}
 
-  /* ── TESTIMONIALS ── */
   .testi-section{padding:2rem 0 5rem}
   .testi-inner{padding:0 1.25rem}
   .testi-grid{grid-template-columns:1fr;gap:1rem}
 
-  /* ── FOOTER ── */
-  footer{
-    flex-direction:column;
-    align-items:center;
-    text-align:center;
-    padding:2rem 1.25rem;
-    gap:1.2rem;
-  }
+  footer{flex-direction:column;align-items:center;text-align:center;padding:2rem 1.25rem;gap:1.2rem}
   .footer-links{flex-wrap:wrap;justify-content:center;gap:1.2rem}
 }
 
-/* ── Extra pequeño: 360px o menos ── */
 @media(max-width:390px){
   .hero-title{font-size:clamp(2.6rem,16vw,3.5rem)}
   .hbtn-main,.hbtn-sec{max-width:100%}
 }
 </style>
 
-<script>
-// @ts-nocheck
+<script is:inline>
 (function(){
-  /* ── CURSOR ELEGANTE ── */
-  var dot = document.getElementById('cur-dot');
-  var cross = document.getElementById('cur-cross');
-  var mx=0, my=0, cx=0, cy=0;
+  /* ── CURSOR ELEGANTE — solo en dispositivos con mouse real ── */
+  if (!('ontouchstart' in window) && window.matchMedia('(pointer:fine)').matches) {
+    var dot = document.getElementById('cur-dot');
+    var cross = document.getElementById('cur-cross');
+    var mx=0, my=0, cx=0, cy=0;
 
-  document.addEventListener('mousemove', function(e){
-    mx = e.clientX; my = e.clientY;
-    if(dot){
-      dot.style.transform = 'translate(' + (mx-2.5) + 'px,' + (my-2.5) + 'px)';
-    }
-  });
+    document.addEventListener('mousemove', function(e){
+      mx = e.clientX; my = e.clientY;
+      if(dot){
+        dot.style.transform = 'translate(' + (mx-2.5) + 'px,' + (my-2.5) + 'px)';
+      }
+    });
 
-  (function loop(){
-    cx += (mx - cx) * 0.1;
-    cy += (my - cy) * 0.1;
-    if(cross){
-      cross.style.transform = 'translate(' + (cx-14) + 'px,' + (cy-14) + 'px)';
-    }
-    requestAnimationFrame(loop);
-  })();
+    (function loop(){
+      cx += (mx - cx) * 0.1;
+      cy += (my - cy) * 0.1;
+      if(cross){
+        cross.style.transform = 'translate(' + (cx-14) + 'px,' + (cy-14) + 'px)';
+      }
+      requestAnimationFrame(loop);
+    })();
 
-  document.querySelectorAll('a,button').forEach(function(el){
-    el.addEventListener('mouseenter', function(){ document.body.classList.add('cur-hover'); });
-    el.addEventListener('mouseleave', function(){ document.body.classList.remove('cur-hover'); });
-  });
+    document.querySelectorAll('a,button').forEach(function(el){
+      el.addEventListener('mouseenter', function(){ document.body.classList.add('cur-hover'); });
+      el.addEventListener('mouseleave', function(){ document.body.classList.remove('cur-hover'); });
+    });
+  }
 
   /* ── NAV SCROLL ── */
   var nav = document.getElementById('nav');
@@ -596,7 +520,7 @@ footer{border-top:1px solid rgba(201,151,58,.1);padding:2.8rem 4rem;display:flex
     if(nav) nav.classList.toggle('scrolled', window.scrollY > 60);
   });
 
-  /* ── SMOOTH SCROLL CON ANIMACIÓN ── */
+  /* ── SMOOTH SCROLL ── */
   function easeInOutCubic(t){ return t<.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2; }
 
   function smoothScrollTo(targetY, duration){
@@ -604,18 +528,14 @@ footer{border-top:1px solid rgba(201,151,58,.1);padding:2.8rem 4rem;display:flex
     var distance = targetY - startY;
     var startTime = null;
     var flash = document.getElementById('scroll-flash');
-
     if(flash){ flash.classList.add('active'); setTimeout(function(){ flash.classList.remove('active'); }, 200); }
-
     function step(ts){
       if(!startTime) startTime = ts;
       var elapsed = ts - startTime;
       var progress = Math.min(elapsed / duration, 1);
       var ease = easeInOutCubic(progress);
       window.scrollTo(0, startY + distance * ease);
-      if(progress < 1){
-        requestAnimationFrame(step);
-      }
+      if(progress < 1){ requestAnimationFrame(step); }
     }
     requestAnimationFrame(step);
   }
@@ -625,15 +545,11 @@ footer{border-top:1px solid rgba(201,151,58,.1);padding:2.8rem 4rem;display:flex
       var href = this.getAttribute('href');
       if(!href || href[0] !== '#') return;
       e.preventDefault();
-
       var target = document.querySelector(href);
       if(!target) return;
-
       var navH = nav ? nav.offsetHeight : 80;
       var targetY = target.getBoundingClientRect().top + window.scrollY - navH - 24;
-
       smoothScrollTo(targetY, 900);
-
       setTimeout(function(){
         target.classList.add('section-arrive');
         setTimeout(function(){ target.classList.remove('section-arrive'); }, 1400);
@@ -663,18 +579,11 @@ footer{border-top:1px solid rgba(201,151,58,.1);padding:2.8rem 4rem;display:flex
       navHam.classList.toggle('open', isOpen);
       document.body.style.overflow = isOpen ? 'hidden' : '';
     });
-    
-    // Cerrar menú cuando haces clic en un enlace (sin interferir con la navegación)
     Array.from(navMob.querySelectorAll('a')).forEach(function(link) {
       link.addEventListener('click', function() {
-        // Cierra el menú después de que se procese el click
-        setTimeout(function() {
-          window.closeMobileNav();
-        }, 50);
+        setTimeout(function(){ window.closeMobileNav(); }, 50);
       });
     });
-    
-    // Cerrar cuando haces clic fuera del menú
     document.addEventListener('click', function(e) {
       var isClickInsideNav = navMob.contains(e.target);
       var isClickOnHam = navHam.contains(e.target);
