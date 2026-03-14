@@ -13,8 +13,8 @@
 </head>
 <body>
 
-<div id="cur-dot"></div>
-<div id="cur-cross">
+<div id="cur-dot" style="display:none"></div>
+<div id="cur-cross" style="display:none">
   <span class="cc-h"></span>
   <span class="cc-v"></span>
   <span class="cc-ring"></span>
@@ -240,7 +240,7 @@
   --tm:rgba(245,224,192,0.4);--ts:rgba(245,224,192,0.68);
 }
 html{scroll-behavior:auto}
-body{background:var(--c0);color:var(--cream);font-family:'DM Sans',sans-serif;overflow-x:hidden;cursor:none;-webkit-font-smoothing:antialiased}
+body{background:var(--c0);color:var(--cream);font-family:'DM Sans',sans-serif;overflow-x:hidden;-webkit-font-smoothing:antialiased}
 body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");opacity:.028;pointer-events:none;z-index:9997}
 
 /* ── CURSOR ELEGANTE ── */
@@ -486,33 +486,39 @@ footer{border-top:1px solid rgba(201,151,58,.1);padding:2.8rem 4rem;display:flex
 
 <script is:inline>
 (function(){
-  /* ── CURSOR ELEGANTE — solo en dispositivos con mouse real ── */
-  if (!('ontouchstart' in window) && window.matchMedia('(pointer:fine)').matches) {
-    var dot = document.getElementById('cur-dot');
-    var cross = document.getElementById('cur-cross');
-    var mx=0, my=0, cx=0, cy=0;
+  /* ── CURSOR ELEGANTE — se activa SOLO al detectar movimiento de mouse real ── */
+  var dot = document.getElementById('cur-dot');
+  var cross = document.getElementById('cur-cross');
+  var mx=0, my=0, cx=0, cy=0;
+  var cursorActive = false;
 
-    document.addEventListener('mousemove', function(e){
-      mx = e.clientX; my = e.clientY;
-      if(dot){
-        dot.style.transform = 'translate(' + (mx-2.5) + 'px,' + (my-2.5) + 'px)';
-      }
-    });
+  document.addEventListener('mousemove', function(e){
+    /* Primera vez que se mueve el mouse: mostrar cursor y activar body:cursor:none */
+    if (!cursorActive) {
+      cursorActive = true;
+      if(dot) dot.style.display = 'block';
+      if(cross) cross.style.display = 'block';
+      document.body.style.cursor = 'none';
+      /* Arrancar el loop solo una vez */
+      (function loop(){
+        cx += (mx - cx) * 0.1;
+        cy += (my - cy) * 0.1;
+        if(cross){
+          cross.style.transform = 'translate(' + (cx-14) + 'px,' + (cy-14) + 'px)';
+        }
+        requestAnimationFrame(loop);
+      })();
+      document.querySelectorAll('a,button').forEach(function(el){
+        el.addEventListener('mouseenter', function(){ document.body.classList.add('cur-hover'); });
+        el.addEventListener('mouseleave', function(){ document.body.classList.remove('cur-hover'); });
+      });
+    }
+    mx = e.clientX; my = e.clientY;
+    if(dot){
+      dot.style.transform = 'translate(' + (mx-2.5) + 'px,' + (my-2.5) + 'px)';
+    }
+  });
 
-    (function loop(){
-      cx += (mx - cx) * 0.1;
-      cy += (my - cy) * 0.1;
-      if(cross){
-        cross.style.transform = 'translate(' + (cx-14) + 'px,' + (cy-14) + 'px)';
-      }
-      requestAnimationFrame(loop);
-    })();
-
-    document.querySelectorAll('a,button').forEach(function(el){
-      el.addEventListener('mouseenter', function(){ document.body.classList.add('cur-hover'); });
-      el.addEventListener('mouseleave', function(){ document.body.classList.remove('cur-hover'); });
-    });
-  }
 
   /* ── NAV SCROLL ── */
   var nav = document.getElementById('nav');
