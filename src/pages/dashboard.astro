@@ -7,7 +7,7 @@ const SUPABASE_ANON = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON);
 
 const accessToken = Astro.cookies.get('sb-access-token')?.value;
-let user: any = null;
+let user = null;
 if (accessToken) {
   const { data } = await supabase.auth.getUser(accessToken);
   user = data?.user ?? null;
@@ -23,53 +23,25 @@ if (profile?.role === 'cliente') return Astro.redirect('/tienda');
 const [
   { count: totalOrders },
   { count: pendingOrders },
+  { data: products },
   { data: recentOrders },
   { data: deliveries },
-  { data: products },
-  { data: categoriesData },
 ] = await Promise.all([
-  supabase.from('orders').select('id', { count: 'exact', head: true }),
-  supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'pendiente'),
+  supabase.from('orders').select('*', { count: 'exact', head: true }),
+  supabase.from('orders').select('*', { count: 'exact', head: true }).eq('status', 'pendiente'),
+  supabase.from('products').select('id, name, price, is_available, image_url, categories(name)').order('name'),
   supabase.from('orders')
-    .select('id, status, total, created_at, customer_id')
+    .select('id, status, delivery_type, total, created_at, profiles!orders_customer_id_fkey(full_name), order_items(quantity, products(name))')
     .order('created_at', { ascending: false })
     .limit(8),
   supabase.from('deliveries')
-    .select('id, status, driver_name, address, order_id')
+    .select('id, status, driver_name, address, orders(id, total, profiles!orders_customer_id_fkey(full_name))')
     .order('id', { ascending: false })
     .limit(6),
-  supabase.from('products')
-    .select('id, name, price, is_available, image_url, category_id')
-    .eq('is_available', true)
-    .limit(12),
-  supabase.from('categories').select('id, name'),
 ]);
 
-// ── Obtener datos relacionados (paralelizado) ────────────────────────────────────
-const customerIds = ((recentOrders as any[]) ?? []).map((o: any) => o.customer_id).filter(Boolean);
-const orderIds = ((recentOrders as any[]) ?? []).map((o: any) => o.id);
-
-const [
-  { data: profilesData },
-  { data: orderItemsData },
-  { data: ordersData },
-] = await Promise.all([
-  customerIds.length > 0
-    ? supabase.from('profiles').select('id, full_name').in('id', customerIds)
-    : Promise.resolve({ data: [] }),
-  orderIds.length > 0
-    ? supabase.from('order_items').select('order_id, quantity, products(name)').in('order_id', orderIds)
-    : Promise.resolve({ data: [] }),
-  supabase.from('orders').select('id, total').in('id', ((deliveries as any[]) ?? []).map((d: any) => d.order_id).filter(Boolean)),
-]);
-
-// Map para acceso rápido
-const profilesMap = new Map(profilesData?.map((p: any) => [p.id, p]) ?? []);
-const ordersMap = new Map(ordersData?.map((o: any) => [o.id, o]) ?? []);
-const categoriesMap = new Map(categoriesData?.map((c: any) => [c.id, c]) ?? []);
-
-const activeProducts  = (products as any[])?.filter((p: any) => p.is_available).length ?? 0;
-const todayDeliveries = (deliveries as any[])?.filter((d: any) => d.status !== 'entregado').length ?? 0;
+const activeProducts  = products?.filter((p: any) => p.is_available).length ?? 0;
+const todayDeliveries = deliveries?.filter((d: any) => d.status !== 'entregado').length ?? 0;
 
 const hora = new Date().getHours();
 const saludo = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches';
@@ -113,12 +85,12 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
       --border:       #E8D5BC;
       --white:        #FFFDF8;
       --sidebar-w:    260px;
-      --t:            0.22s cubic-bezier(0.4,0,0.2,1 );
+      --t:            0.22s cubic-bezier(0.4,0,0.2,1);
     }
     html, body { min-height: 100vh; font-family: 'Jost', sans-serif; background: var(--crema); color: var(--texto); -webkit-font-smoothing: antialiased; display: flex; }
 
-    /* ── SIDEBAR (ORIGINAL) ── */
-    .sidebar { width: var(--sidebar-w); min-height: 100vh; background: var(--cafe); display: flex; flex-direction: column; position: fixed; top: 0; left: 0; z-index: 50; transition: transform var(--t); }
+    /* ── SIDEBAR ── */
+    .sidebar { width: var(--sidebar-w); min-height: 100vh; background: var(--cafe); display: flex; flex-direction: column; position: fixed; top: 0; left: 0; z-index: 50; }
     .sidebar-brand { padding: 1.5rem 1.25rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.06); }
     .brand-logo { width: 44px; height: 44px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; margin-bottom: 0.75rem; }
     .brand-name { font-family: 'Cormorant Garamond', serif; font-size: 1.2rem; font-weight: 700; color: var(--crema); line-height: 1.2; }
@@ -130,18 +102,17 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
     .nav-item:hover { background: rgba(201,151,58,0.1); color: var(--dorado-claro); }
     .nav-item.active { background: rgba(201,151,58,0.18); color: var(--dorado-claro); font-weight: 600; }
     .nav-item .badge { margin-left: auto; background: var(--dorado); color: var(--cafe); font-size: 0.65rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 99px; }
-    .sidebar-user { padding: 1rem 1.25rem; border-top: 1px solid rgba(255,255,255,0.06); display: flex; flex-direction: column; gap: 0.75rem; }
-    .user-info-row { display: flex; align-items: center; gap: 0.75rem; }
+    .sidebar-user { padding: 1rem 1.25rem; border-top: 1px solid rgba(255,255,255,0.06); display: flex; align-items: center; gap: 0.75rem; }
     .user-avatar { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, var(--dorado), var(--dorado-claro)); display: flex; align-items: center; justify-content: center; font-family: 'Cormorant Garamond', serif; font-size: 0.9rem; font-weight: 700; color: var(--cafe); flex-shrink: 0; }
     .user-info { flex: 1; min-width: 0; }
     .user-name { font-size: 0.78rem; font-weight: 600; color: var(--crema); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .user-role { font-size: 0.65rem; color: var(--dorado-claro); text-transform: uppercase; letter-spacing: 0.08em; }
-    .logout-btn { margin-top: 0.35rem; width: 100%; padding: 0.45rem; border: 1px solid rgba(201,151,58,0.18); border-radius: 8px; background: transparent; color: rgba(253,246,236,0.45); font-family: 'Jost',sans-serif; font-size: 0.75rem; cursor: pointer; transition: all var(--t); }
-    .logout-btn:hover { background: rgba(180,60,40,0.15); color: #f87171; border-color: rgba(180,60,40,0.35); }
+    .logout-btn { background: none; border: none; cursor: pointer; color: rgba(253,246,236,0.35); padding: 0.25rem; border-radius: 6px; transition: color var(--t); display: flex; align-items: center; justify-content: center; }
+    .logout-btn:hover { color: #f87171; }
     .logout-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
 
-    /* ── MAIN (ORIGINAL) ── */
-    .main-wrap { margin-left: var(--sidebar-w); flex: 1; min-width: 0; transition: margin-left var(--t); }
+    /* ── MAIN ── */
+    .main-wrap { margin-left: var(--sidebar-w); flex: 1; min-width: 0; }
     .topbar { background: var(--white); border-bottom: 1px solid var(--border); padding: 0 2rem; height: 60px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 40; }
     .breadcrumb { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; color: var(--texto-s); }
     .breadcrumb a { color: var(--texto-s); text-decoration: none; }
@@ -183,10 +154,10 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
     tbody tr:hover { background: var(--crema); }
     td { padding: 0.8rem 1.25rem; font-size: 0.82rem; color: var(--texto-m); vertical-align: middle; }
     .badge { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.22rem 0.7rem; border-radius: 99px; font-size: 0.7rem; font-weight: 600; white-space: nowrap; }
-    .badge .dot { width: 5px; height: 5px; border-radius: 50%; }
+    .badge .dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
     .order-id { font-family: 'Jost', monospace; font-size: 0.75rem; font-weight: 600; color: var(--cafe); }
     .customer-name { font-weight: 600; color: var(--cafe); }
-    .amount { font-family: 'Cormorant Garamond', serif; font-size: 1rem; font-weight: 700; color: var(--cafe); }
+    .amount { font-family: 'Jost', sans-serif; font-size: .88rem; font-weight: 700; color: var(--cafe); }
     .prod-img { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; background: var(--crema-o); }
     .prod-img-placeholder { width: 36px; height: 36px; border-radius: 8px; background: var(--crema-o); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
     .prod-name { font-weight: 600; color: var(--cafe); }
@@ -198,40 +169,12 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
     .toast.success { background: #F0FDF4; color: #15803D; border: 1px solid #BBF7D0; }
     .toast.error   { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
     .toast svg { width: 16px; height: 16px; flex-shrink: 0; }
-
-
-
-    /* ── RESPONSIVE ELEMENTS (Ocultos por defecto en Laptop) ── */
-    .menu-toggle { display: none; background: none; border: none; cursor: pointer; color: var(--cafe); padding: 0.5rem; }
-    .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 45; }
-
-    /* ── SOLO PARA MÓVIL Y TABLET (MAX 1024PX) ── */
-    @media (max-width: 1024px) {
-      .sidebar { left: -260px; }
-      .sidebar.open { transform: translateX(260px); }
-      .main-wrap { margin-left: 0 !important; }
-      .menu-toggle { display: block; }
-      .sidebar-overlay.show { display: block; }
-      .stats-grid { grid-template-columns: repeat(2, 1fr); }
-      .tables-grid { grid-template-columns: 1fr; }
-      .table-card { overflow-x: auto; }
-      .topbar { padding: 0 1rem; }
-      .content { padding: 1.5rem 1rem; }
-    }
-    @media (max-width: 640px) {
-      .stats-grid { grid-template-columns: 1fr; }
-      .role-banner { flex-direction: column; align-items: flex-start; gap: 1rem; }
-      .page-title { font-size: 1.8rem; }
-      .topbar-right span { display: none; }
-    }
   </style>
 </head>
 <body>
 
-<div class="sidebar-overlay" id="overlay"></div>
-
 <!-- SIDEBAR -->
-<aside class="sidebar" id="sidebar">
+<aside class="sidebar">
   <div class="sidebar-brand">
     <div class="brand-logo">🥐</div>
     <div class="brand-name">Panadería Milagro</div>
@@ -272,31 +215,26 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
   </nav>
 
   <div class="sidebar-user">
-    <div class="user-info-row">
-      <div class="user-avatar">
-        {(profile?.full_name ?? user.email ?? '?').split(' ').map((w: string) => w[0]).slice(0,2).join('').toUpperCase()}
-      </div>
-      <div class="user-info">
-        <div class="user-name">{profile?.full_name ?? user.email}</div>
-        <div class="user-role">{profile?.role ?? 'admin'}</div>
-      </div>
+    <div class="user-avatar">
+      {(profile?.full_name ?? user.email ?? '?').split(' ').map((w: string) => w[0]).slice(0,2).join('').toUpperCase()}
     </div>
-    <button class="logout-btn" id="logout-btn" title="Cerrar sesión">Salir</button>
+    <div class="user-info">
+      <div class="user-name">{profile?.full_name ?? user.email}</div>
+      <div class="user-role">{profile?.role ?? 'admin'}</div>
+    </div>
+    <button class="logout-btn" id="logout-btn" title="Cerrar sesión">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+    </button>
   </div>
 </aside>
 
 <!-- MAIN -->
 <div class="main-wrap">
   <div class="topbar">
-    <div style="display: flex; align-items: center; gap: 0.5rem;">
-      <button class="menu-toggle" id="btn-menu">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-      </button>
-      <div class="breadcrumb">
-        <a href="/dashboard">Panadería Milagro</a>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-        <span>Dashboard</span>
-      </div>
+    <div class="breadcrumb">
+      <a href="/dashboard">Panadería Milagro</a>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+      <span>Dashboard</span>
     </div>
     <div class="topbar-right">
       <span>{new Date().toLocaleDateString('es-MX', { weekday:'long', day:'numeric', month:'long', year:'numeric' })}</span>
@@ -358,43 +296,40 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
           <span class="table-title">Pedidos recientes</span>
           <a href="/dashboard/orders" class="table-link">Ver todos →</a>
         </div>
-        <div style="overflow-x: auto;">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th><th>Cliente</th><th>Items</th><th>Total</th><th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentOrders && recentOrders.length > 0 ? (recentOrders as any[]).map((o: any) => {
-                const itemsForOrder = ((orderItemsData as any[]) ?? []).filter((oi: any) => oi.order_id === o.id);
-                const firstItem = itemsForOrder[0]?.products?.name ?? '—';
-                const itemSummary = itemsForOrder.length > 1 ? firstItem + ' +' + (itemsForOrder.length - 1) : firstItem;
-                const profile = profilesMap.get(o.customer_id);
-                const customer = profile?.full_name ?? 'Cliente';
-                const color = STATUS_COLOR[o.status] ?? '#6B7280';
-                const bg    = STATUS_BG[o.status]    ?? '#F3F4F6';
-                const label = STATUS_LABEL[o.status]  ?? o.status;
-                return (
-                  <tr>
-                    <td><span class="order-id">#{shortId(o.id)}</span></td>
-                    <td><span class="customer-name">{customer.split(' ')[0]}</span></td>
-                    <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{itemSummary}</td>
-                    <td><span class="amount">{fmtCurrency(o.total ?? 0)}</span></td>
-                    <td>
-                      <span class="badge" style={'background:' + bg + ';color:' + color}>
-                        <span class="dot" style={'background:' + color}></span>
-                        {label}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              }) : (
-                <tr class="empty-row"><td colspan="5">Sin pedidos todavía</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th><th>Cliente</th><th>Items</th><th>Total</th><th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recentOrders && recentOrders.length > 0 ? recentOrders.map((o: any) => {
+              const items = o.order_items ?? [];
+              const firstItem = items[0]?.products?.name ?? '—';
+              const itemSummary = items.length > 1 ? firstItem + ' +' + (items.length - 1) : firstItem;
+              const customer = (o.profiles as any)?.full_name ?? 'Cliente';
+              const color = STATUS_COLOR[o.status] ?? '#6B7280';
+              const bg    = STATUS_BG[o.status]    ?? '#F3F4F6';
+              const label = STATUS_LABEL[o.status]  ?? o.status;
+              return (
+                <tr>
+                  <td><span class="order-id">#{shortId(o.id)}</span></td>
+                  <td><span class="customer-name">{customer.split(' ')[0]}</span></td>
+                  <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{itemSummary}</td>
+                  <td><span class="amount">{fmtCurrency(o.total ?? 0)}</span></td>
+                  <td>
+                    <span class="badge" style={'background:' + bg + ';color:' + color}>
+                      <span class="dot" style={'background:' + color}></span>
+                      {label}
+                    </span>
+                  </td>
+                </tr>
+              );
+            }) : (
+              <tr class="empty-row"><td colspan="5">Sin pedidos todavía</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
       <!-- Productos -->
@@ -403,39 +338,34 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
           <span class="table-title">Catálogo de productos</span>
           <a href="/dashboard/products" class="table-link">Gestionar →</a>
         </div>
-        <div style="overflow-x: auto;">
-          <table>
-            <thead>
+        <table>
+          <thead>
+            <tr>
+              <th></th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Disponible</th>
+            </tr>
+          </thead>
+          <tbody>
+            {products && products.length > 0 ? products.slice(0, 8).map((p: any) => (
               <tr>
-                <th></th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Disponible</th>
+                <td style="width:50px;padding-right:0">
+                  {p.image_url
+                    ? <img class="prod-img" src={p.image_url} alt={p.name}/>
+                    : <div class="prod-img-placeholder">🍞</div>
+                  }
+                </td>
+                <td><div class="prod-name">{p.name}</div></td>
+                <td><div class="prod-cat">{(p.categories as any)?.name ?? '—'}</div></td>
+                <td><span class="amount">{fmtCurrency(p.price)}</span></td>
+                <td>
+                  <span class="avail-dot" style={'background:' + (p.is_available ? '#15803D' : '#B91C1C')}></span>
+                  {' '}{p.is_available ? 'Sí' : 'No'}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {products && products.length > 0 ? (products as any[]).slice(0, 8).map((p: any) => {
-                const category = categoriesMap.get(p.category_id);
-                return (
-                  <tr>
-                    <td style="width:50px;padding-right:0">
-                      {p.image_url
-                        ? <img class="prod-img" src={p.image_url} alt={p.name}/>
-                        : <div class="prod-img-placeholder">🍞</div>
-                      }
-                    </td>
-                    <td><div class="prod-name">{p.name}</div></td>
-                    <td><div class="prod-cat">{category?.name ?? '—'}</div></td>
-                    <td><span class="amount">{fmtCurrency(p.price)}</span></td>
-                    <td>
-                      <span class="avail-dot" style={'background:' + (p.is_available ? '#15803D' : '#B91C1C')}></span>
-                      {' '}{p.is_available ? 'Sí' : 'No'}
-                    </td>
-                  </tr>
-                );
-              }) : (
-                <tr class="empty-row"><td colspan="5">Sin productos registrados</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            )) : (
+              <tr class="empty-row"><td colspan="5">Sin productos registrados</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
       <!-- Entregas activas -->
@@ -444,53 +374,46 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
           <span class="table-title">Entregas activas</span>
           <a href="/dashboard/deliveries" class="table-link">Ver todas →</a>
         </div>
-        <div style="overflow-x: auto;">
-          <table>
-            <thead>
-              <tr>
-                <th>Pedido</th><th>Cliente</th><th>Dirección</th><th>Repartidor</th><th>Total</th><th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {deliveries && deliveries.length > 0 ? (deliveries as any[]).map((d: any) => {
-                const order = ordersMap.get(d.order_id);
-                let customer = '—';
-                // Buscar el cliente en el mapa basado en los pedidos recientes
-                const recentOrder = ((recentOrders as any[]) ?? []).find((ro: any) => ro.id === d.order_id);
-                if (recentOrder) {
-                  const profile = profilesMap.get(recentOrder.customer_id);
-                  customer = profile?.full_name ?? '—';
-                }
-                const color = DELIVERY_COLOR[d.status] ?? '#6B7280';
-                const bg    = DELIVERY_BG[d.status]    ?? '#F3F4F6';
-                const label = d.status === 'en_camino' ? 'En camino' : d.status === 'asignado' ? 'Asignado' : 'Entregado';
-                return (
-                  <tr>
-                    <td><span class="order-id">#{shortId(d.order_id ?? '—')}</span></td>
-                    <td><span class="customer-name">{customer}</span></td>
-                    <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{d.address ?? '—'}</td>
-                    <td>{d.driver_name ?? <span style="color:var(--texto-s);font-style:italic">Sin asignar</span>}</td>
-                    <td><span class="amount">{fmtCurrency(order?.total ?? 0)}</span></td>
-                    <td>
-                      <span class="badge" style={'background:' + bg + ';color:' + color}>
-                        <span class="dot" style={'background:' + color}></span>
-                        {label}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              }) : (
-                <tr class="empty-row"><td colspan="6">Sin entregas activas</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Pedido</th><th>Cliente</th><th>Dirección</th><th>Repartidor</th><th>Total</th><th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {deliveries && deliveries.length > 0 ? deliveries.map((d: any) => {
+              const order    = d.orders as any;
+              const customer = order?.profiles?.full_name ?? '—';
+              const color = DELIVERY_COLOR[d.status] ?? '#6B7280';
+              const bg    = DELIVERY_BG[d.status]    ?? '#F3F4F6';
+              const label = d.status === 'en_camino' ? 'En camino' : d.status === 'asignado' ? 'Asignado' : 'Entregado';
+              return (
+                <tr>
+                  <td><span class="order-id">#{order ? shortId(order.id) : '—'}</span></td>
+                  <td><span class="customer-name">{customer}</span></td>
+                  <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{d.address ?? '—'}</td>
+                  <td>{d.driver_name ?? <span style="color:var(--texto-s);font-style:italic">Sin asignar</span>}</td>
+                  <td><span class="amount">{fmtCurrency(order?.total ?? 0)}</span></td>
+                  <td>
+                    <span class="badge" style={'background:' + bg + ';color:' + color}>
+                      <span class="dot" style={'background:' + color}></span>
+                      {label}
+                    </span>
+                  </td>
+                </tr>
+              );
+            }) : (
+              <tr class="empty-row"><td colspan="6">Sin entregas activas</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
     </div>
   </div>
 </div>
 
+<!-- Toast -->
 <div class="toast" id="toast">
   <svg id="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
     <polyline points="20 6 9 17 4 12"/>
@@ -499,41 +422,34 @@ const DELIVERY_BG:    Record<string,string> = { asignado:'#FEF3C7', en_camino:'#
 </div>
 
 <script is:inline>
-  const btnMenu = document.getElementById('btn-menu');
-  const sidebar = document.getElementById('sidebar');
-  const overlay = document.getElementById('overlay');
-
-  btnMenu?.addEventListener('click', () => {
-    sidebar?.classList.toggle('open');
-    overlay?.classList.toggle('show');
-  });
-
-  overlay?.addEventListener('click', () => {
-    sidebar?.classList.remove('open');
-    overlay?.classList.remove('show');
-  });
-
+  // ── Logout ──
   document.getElementById('logout-btn')?.addEventListener('click', function() {
     document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
     document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
     window.location.href = '/auth/login';
   });
 
+  // ── Toast ──
   var toastTimer = null;
+
   function showToast(msg, type) {
     type = type || 'success';
     var toast  = document.getElementById('toast');
     var msgEl  = document.getElementById('toast-msg');
     var iconEl = document.getElementById('toast-icon');
+
     if (!toast || !msgEl || !iconEl) return;
+
     msgEl.textContent = msg;
     toast.className = 'toast ' + type + ' show';
     iconEl.innerHTML = type === 'success'
       ? '<polyline points="20 6 9 17 4 12"/>'
       : '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>';
+
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function() { toast.classList.remove('show'); }, 3500);
   }
+
   window.showToast = showToast;
 </script>
 </body>
