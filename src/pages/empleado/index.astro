@@ -173,16 +173,58 @@ function shortId(id: string) { return id.slice(0,8).toUpperCase(); }
     .toast svg{width:15px;height:15px;color:var(--dorado);flex-shrink:0}
     .toast.error svg{color:#FCA5A5}
 
+    /* ── NAV MÓVIL ── */
+    .hamburger{display:none;flex-direction:column;gap:4px;background:none;border:none;cursor:pointer;padding:.4rem}
+    .hamburger span{display:block;width:20px;height:2px;background:rgba(253,246,236,.7);border-radius:2px;transition:all .25s}
+    .mobile-nav{display:none;position:fixed;inset:0;top:60px;background:var(--cafe);z-index:99;padding:1rem;flex-direction:column;gap:.25rem;border-top:1px solid rgba(201,151,58,.15)}
+    .mobile-nav.open{display:flex}
+    .mobile-nav-link{display:flex;align-items:center;gap:.6rem;padding:.75rem 1rem;border-radius:10px;color:rgba(253,246,236,.7);text-decoration:none;font-size:.88rem;font-weight:500;transition:all var(--t)}
+    .mobile-nav-link:hover,.mobile-nav-link.active{background:rgba(201,151,58,.15);color:var(--dorado-claro)}
+    .mobile-nav-link svg{width:17px;height:17px;flex-shrink:0}
+    .mobile-nav-divider{height:1px;background:rgba(201,151,58,.12);margin:.5rem 0}
+
+    /* ── CARDS MÓVIL (reemplazan tabla) ── */
+    .order-card-mobile{display:none;flex-direction:column;gap:.9rem}
+    .ocm-item{background:var(--white);border:1px solid var(--crema-b);border-radius:14px;overflow:hidden;transition:box-shadow var(--t)}
+    .ocm-item:hover{box-shadow:0 4px 16px rgba(44,24,16,.08)}
+    .ocm-header{padding:.75rem 1rem;background:linear-gradient(135deg,var(--cafe),var(--cafe-mid));display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+    .ocm-id{font-family:'Jost',sans-serif;font-size:.75rem;font-weight:700;color:var(--dorado-claro)}
+    .ocm-date{font-size:.65rem;color:rgba(253,246,236,.55)}
+    .ocm-body{padding:.85rem 1rem;display:flex;flex-direction:column;gap:.55rem}
+    .ocm-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+    .ocm-label{font-size:.68rem;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--texto-s)}
+    .ocm-val{font-size:.82rem;color:var(--cafe);font-weight:500;text-align:right}
+    .ocm-footer{padding:.75rem 1rem;border-top:1px solid var(--crema-o);display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;background:var(--crema)}
+
     @media(max-width:1024px){
       .stats-row{grid-template-columns:repeat(2,1fr)}
       .orders-table-wrap{overflow-x:auto}
     }
     @media(max-width:768px){
-      .main{padding:1.5rem 1rem 3rem}
+      .main{padding:1.25rem .85rem 3rem}
       .nav-links{display:none}
-      .stats-row{grid-template-columns:repeat(2,1fr);gap:.75rem}
-      .stat-val{font-size:1.3rem}
-      .search-inp{width:160px}
+      .hamburger{display:flex}
+      .stats-row{grid-template-columns:repeat(2,1fr);gap:.65rem}
+      .stat-card{padding:.85rem 1rem;gap:.65rem}
+      .stat-val{font-size:1.25rem}
+      .stat-icon{width:36px;height:36px;font-size:1rem}
+      .page-title{font-size:1.55rem}
+      /* Ocultar tabla, mostrar cards */
+      .orders-table-wrap{display:none}
+      .order-card-mobile{display:flex}
+      /* Toolbar */
+      .toolbar{gap:.45rem}
+      .status-chip{font-size:.72rem;padding:.3rem .7rem}
+      .search-wrap{width:100%;margin-left:0;margin-top:.25rem}
+      .search-inp{width:100%}
+      .nav-badge{display:none}
+    }
+    @media(max-width:480px){
+      .main{padding:1rem .75rem 3rem}
+      .stats-row{grid-template-columns:repeat(2,1fr);gap:.5rem}
+      .stat-val{font-size:1.1rem}
+      .page-title{font-size:1.3rem}
+      .toolbar{flex-wrap:wrap}
     }
   </style>
 </head>
@@ -209,9 +251,29 @@ function shortId(id: string) { return id.slice(0,8).toUpperCase(); }
       <span class="nav-badge">Empleado</span>
       <span class="nav-user">Hola, <strong>{firstName}</strong></span>
       <button class="logout-btn" id="logout-btn">Salir</button>
+      <button class="hamburger" id="hamburger" aria-label="Menú">
+        <span></span><span></span><span></span>
+      </button>
     </div>
   </div>
 </nav>
+
+<!-- MENÚ MÓVIL -->
+<div class="mobile-nav" id="mobile-nav">
+  <a href="/empleado" class="mobile-nav-link active">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+    Pedidos
+  </a>
+  <a href="/empleado/entregas" class="mobile-nav-link">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
+    Entregas
+  </a>
+  <div class="mobile-nav-divider"></div>
+  <button class="mobile-nav-link" onclick="document.getElementById('logout-btn').click()" style="background:none;border:none;cursor:pointer;color:rgba(248,113,113,.8);width:100%;text-align:left">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+    Cerrar sesión
+  </button>
+</div>
 
 <main class="main">
 
@@ -326,6 +388,52 @@ function shortId(id: string) { return id.slice(0,8).toUpperCase(); }
     </table>
   </div>
 
+  <!-- CARDS MÓVIL -->
+  <div class="order-card-mobile" id="order-card-mobile">
+    {orders.map((o: any) => {
+      const ns = nextStatus[o.status];
+      const nl = nextLabel[o.status];
+      const items = o.order_items ?? [];
+      const itemSummary = items.slice(0,2).map((i: any) => i.products?.name ?? 'Producto').join(', ') + (items.length > 2 ? ' +' + (items.length - 2) : '');
+      return (
+        <div class="ocm-item order-row" data-status={o.status} data-search={(o.profiles?.full_name ?? '').toLowerCase() + ' ' + o.id.slice(0,8)}>
+          <div class="ocm-header">
+            <div>
+              <div class="ocm-id">#{shortId(o.id)}</div>
+              <div class="ocm-date">{fmtDate(o.created_at)}</div>
+            </div>
+            <span class="status-badge" style={'background:' + SB[o.status] + ';color:' + SC[o.status]}>{SL[o.status] ?? o.status}</span>
+          </div>
+          <div class="ocm-body">
+            <div class="ocm-row">
+              <span class="ocm-label">Cliente</span>
+              <span class="ocm-val" style="font-weight:600">{o.profiles?.full_name ?? 'Cliente'}</span>
+            </div>
+            <div class="ocm-row">
+              <span class="ocm-label">Productos</span>
+              <span class="ocm-val" style="font-size:.75rem;color:var(--texto-s)">{itemSummary || '—'}</span>
+            </div>
+            <div class="ocm-row">
+              <span class="ocm-label">Entrega</span>
+              <span class={'delivery-badge ' + o.delivery_type}>{o.delivery_type === 'delivery' ? '🚚 Domicilio' : '🏪 Recoger'}</span>
+            </div>
+            <div class="ocm-row">
+              <span class="ocm-label">Total</span>
+              <span class="ocm-val total-cell">${Number(o.total).toFixed(2)}</span>
+            </div>
+          </div>
+          <div class="ocm-footer">
+            <button class="detail-btn" onclick={"openDetail('" + o.id + "')"}>Ver detalle</button>
+            {ns && <button class="action-btn avanzar" onclick={"updateStatus('" + o.id + "','" + ns + "',this)"} data-order-id={o.id}>{nl}</button>}
+            {o.status !== 'entregado' && o.status !== 'cancelado' && (
+              <button class="action-btn cancelar" onclick={"updateStatus('" + o.id + "','cancelado',this)"}>✕ Cancelar</button>
+            )}
+          </div>
+        </div>
+      );
+    })}
+  </div>
+
 </main>
 
 <!-- MODAL DETALLE -->
@@ -357,6 +465,20 @@ document.getElementById('logout-btn').addEventListener('click', function() {
   document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
   window.location.href = '/auth/login';
 });
+
+// Hamburguesa
+var hamburger = document.getElementById('hamburger');
+var mobileNav = document.getElementById('mobile-nav');
+if (hamburger && mobileNav) {
+  hamburger.addEventListener('click', function() {
+    mobileNav.classList.toggle('open');
+  });
+  document.addEventListener('click', function(e) {
+    if (!e.target.closest('#hamburger') && !e.target.closest('#mobile-nav')) {
+      mobileNav.classList.remove('open');
+    }
+  });
+}
 
 // ── TOAST ──
 function showToast(msg, isError) {
@@ -402,15 +524,17 @@ window.updateStatus = async function(orderId, newStatus, btn) {
     var { error } = await sb.from('orders').update(updateData).eq('id', orderId);
     if (error) throw error;
 
-    // Actualizar UI sin recargar
+    // Actualizar UI sin recargar — funciona tanto en tabla como en cards móvil
     var row = btn.closest('.order-row');
     row.dataset.status = newStatus;
 
     // Badge de estado
-    var badge = row.querySelector('.status-badge');
-    badge.textContent = SL[newStatus] ?? newStatus;
-    badge.style.background = SB[newStatus];
-    badge.style.color = SC[newStatus];
+    var badges = row.querySelectorAll('.status-badge');
+    badges.forEach(function(badge) {
+      badge.textContent = SL[newStatus] ?? newStatus;
+      badge.style.background = SB[newStatus];
+      badge.style.color = SC[newStatus];
+    });
 
     // Actualizar botones de acción
     var actionsDiv = btn.closest('div');

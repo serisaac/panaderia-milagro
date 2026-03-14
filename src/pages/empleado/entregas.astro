@@ -173,12 +173,41 @@ function shortId(id: string) { return id.slice(0,8).toUpperCase(); }
     .map-no-active{padding:3rem;text-align:center;color:var(--texto-s);font-size:.88rem}
     .map-eta{font-family:'Jost',sans-serif;font-weight:700;color:var(--cafe);font-size:.95rem}
 
+    /* ── NAV MÓVIL ── */
+    .hamburger{display:none;flex-direction:column;gap:4px;background:none;border:none;cursor:pointer;padding:.4rem}
+    .hamburger span{display:block;width:20px;height:2px;background:rgba(253,246,236,.7);border-radius:2px;transition:all .25s}
+    .mobile-nav{display:none;position:fixed;inset:0;top:60px;background:var(--cafe);z-index:99;padding:1rem;flex-direction:column;gap:.25rem;border-top:1px solid rgba(201,151,58,.15)}
+    .mobile-nav.open{display:flex}
+    .mobile-nav-link{display:flex;align-items:center;gap:.6rem;padding:.75rem 1rem;border-radius:10px;color:rgba(253,246,236,.7);text-decoration:none;font-size:.88rem;font-weight:500;transition:all var(--t)}
+    .mobile-nav-link:hover,.mobile-nav-link.active{background:rgba(201,151,58,.15);color:var(--dorado-claro)}
+    .mobile-nav-link svg{width:17px;height:17px;flex-shrink:0}
+    .mobile-nav-divider{height:1px;background:rgba(201,151,58,.12);margin:.5rem 0}
+
     @media(max-width:768px){
-      .main{padding:1.5rem 1rem 3rem}
+      .main{padding:1.25rem .85rem 3rem}
       .nav-links{display:none}
-      .stats-row{grid-template-columns:repeat(3,1fr);gap:.6rem}
-      .stat-val{font-size:1.2rem}
-      .deliveries-grid{grid-template-columns:1fr}
+      .hamburger{display:flex}
+      .nav-badge{display:none}
+      .stats-row{grid-template-columns:repeat(3,1fr);gap:.5rem}
+      .stat-card{padding:.75rem .85rem;gap:.55rem}
+      .stat-val{font-size:1.1rem}
+      .stat-icon{width:34px;height:34px;font-size:.95rem}
+      .stat-label{font-size:.65rem}
+      .page-title{font-size:1.55rem}
+      .deliveries-grid{grid-template-columns:1fr;gap:1rem}
+      .toolbar{gap:.45rem;flex-wrap:wrap}
+      .status-chip{font-size:.72rem;padding:.3rem .7rem}
+    }
+    @media(max-width:480px){
+      .main{padding:1rem .75rem 3rem}
+      .stats-row{gap:.4rem}
+      .stat-val{font-size:1rem}
+      .page-title{font-size:1.3rem}
+      .delivery-card-header{padding:.75rem .9rem}
+      .delivery-card-body{padding:.85rem .9rem}
+      .delivery-card-footer{padding:.7rem .9rem}
+      .edit-driver-wrap{padding:.7rem .9rem}
+      .cat-circle{width:20px;height:20px;font-size:.65rem}
     }
   </style>
 </head>
@@ -204,9 +233,29 @@ function shortId(id: string) { return id.slice(0,8).toUpperCase(); }
       <span class="nav-badge">Empleado</span>
       <span class="nav-user">Hola, <strong>{firstName}</strong></span>
       <button class="logout-btn" id="logout-btn">Salir</button>
+      <button class="hamburger" id="hamburger" aria-label="Menú">
+        <span></span><span></span><span></span>
+      </button>
     </div>
   </div>
 </nav>
+
+<!-- MENÚ MÓVIL -->
+<div class="mobile-nav" id="mobile-nav">
+  <a href="/empleado" class="mobile-nav-link">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+    Pedidos
+  </a>
+  <a href="/empleado/entregas" class="mobile-nav-link active">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"/></svg>
+    Entregas
+  </a>
+  <div class="mobile-nav-divider"></div>
+  <button class="mobile-nav-link" onclick="document.getElementById('logout-btn').click()" style="background:none;border:none;cursor:pointer;color:rgba(248,113,113,.8);width:100%;text-align:left">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+    Cerrar sesión
+  </button>
+</div>
 
 <main class="main">
 
@@ -608,6 +657,20 @@ document.getElementById('logout-btn').addEventListener('click', function() {
   document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
   window.location.href = '/auth/login';
 });
+
+// Hamburguesa
+var hamburger = document.getElementById('hamburger');
+var mobileNav = document.getElementById('mobile-nav');
+if (hamburger && mobileNav) {
+  hamburger.addEventListener('click', function() {
+    mobileNav.classList.toggle('open');
+  });
+  document.addEventListener('click', function(e) {
+    if (!e.target.closest('#hamburger') && !e.target.closest('#mobile-nav')) {
+      mobileNav.classList.remove('open');
+    }
+  });
+}
 
 function showToast(msg, isError) {
   var t = document.getElementById('toast');
