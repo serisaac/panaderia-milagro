@@ -111,7 +111,8 @@ const STATUS_META: Record<string, { label: string; color: string; bg: string; bo
       --border:#E8D5BC;--white:#FFFDF8;--t:0.22s cubic-bezier(0.4,0,0.2,1);
     }
     html,body{min-height:100vh;font-family:'Jost',sans-serif;background:var(--crema);color:var(--texto);-webkit-font-smoothing:antialiased}
-    .nav{background:var(--cafe);position:sticky;top:0;z-index:100}
+    body{display:flex;flex-direction:column}
+    .nav{background:var(--cafe);position:sticky;top:0;z-index:100;flex-shrink:0}
     .nav-inner{max-width:1100px;margin:0 auto;padding:0 1.5rem;height:64px;display:flex;align-items:center;justify-content:space-between;gap:1.5rem}
     .nav-brand{display:flex;align-items:center;gap:.6rem;text-decoration:none;flex-shrink:0}
     .nav-logo{width:36px;height:36px;background:linear-gradient(135deg,var(--dorado),var(--dorado-claro));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem}
@@ -126,15 +127,16 @@ const STATUS_META: Record<string, { label: string; color: string; bg: string; bo
     .nav-greeting strong{color:var(--dorado-claro);font-weight:600}
     .logout-btn{padding:.38rem .8rem;border:1px solid rgba(201,151,58,.2);border-radius:7px;background:transparent;color:rgba(253,246,236,.5);font-family:'Jost',sans-serif;font-size:.78rem;cursor:pointer;transition:all var(--t)}
     .logout-btn:hover{background:rgba(180,60,40,.15);color:#f87171;border-color:rgba(180,60,40,.35)}
-    .hamburger-btn{display:none;width:32px;height:32px;border:none;background:transparent;color:var(--crema);cursor:pointer;padding:0;align-items:center;justify-content:center}
+    .hamburger-btn{display:none;width:32px;height:32px;border:none;background:transparent;color:var(--crema);cursor:pointer;padding:0;align-items:center;justify-content:center;flex-shrink:0}
     .hamburger-btn svg{width:24px;height:24px}
-    .mobile-menu{display:none;position:fixed;top:64px;left:0;right:0;background:var(--cafe);border-bottom:2px solid var(--dorado);z-index:99;padding:1rem 0;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+    .mobile-menu{display:none;position:fixed;top:64px;left:0;right:0;background:var(--cafe);border-bottom:2px solid var(--dorado);z-index:99;padding:1rem 0;box-shadow:0 4px 12px rgba(0,0,0,.3);max-height:calc(100vh - 64px);overflow-y:auto}
     .mobile-menu.open{display:block}
     .mobile-menu-item{display:flex;align-items:center;gap:.6rem;padding:.85rem 1.5rem;color:rgba(253,246,236,.7);text-decoration:none;font-size:.9rem;font-weight:500;border-left:3px solid transparent;transition:all var(--t);width:100%;background:none;border-top:none;border-right:none;border-bottom:none;cursor:pointer;font-family:'Jost',sans-serif}
     .mobile-menu-item:hover{background:rgba(201,151,58,.12);color:var(--dorado-claro);border-left-color:var(--dorado)}
     .mobile-menu-item.active{background:rgba(201,151,58,.18);color:var(--dorado-claro);border-left-color:var(--dorado)}
     .mobile-menu-item svg{width:18px;height:18px;flex-shrink:0}
-    .main{max-width:900px;margin:0 auto;padding:2.75rem 1.5rem 5rem}
+    main{flex:1}
+    .main{max-width:900px;margin:0 auto;padding:2.75rem 1.5rem 5rem;width:100%}
     .page-eyebrow{font-size:.68rem;letter-spacing:.22em;text-transform:uppercase;color:var(--dorado);margin-bottom:.35rem}
     .page-title{font-family:'Cormorant Garamond',serif;font-size:2.4rem;font-weight:600;color:var(--cafe);letter-spacing:-.02em;line-height:1.15;margin-bottom:.5rem}
     .page-sub{font-size:.875rem;color:var(--texto-s);margin-bottom:2.5rem}
@@ -186,7 +188,8 @@ const STATUS_META: Record<string, { label: string; color: string; bg: string; bo
     .product-qty{font-size:.78rem;color:var(--texto-s);background:var(--crema-o);padding:.15rem .5rem;border-radius:99px;white-space:nowrap}
     .product-price{font-size:.875rem;font-weight:600;color:var(--cafe-mid);white-space:nowrap}
     @media(max-width:768px){
-      .nav-links{display:none}.nav-greeting{display:none}
+      .nav-links{display:none}
+      .nav-greeting{display:none}
       .hamburger-btn{display:flex}
       .main{padding:2rem 1rem 3rem}
       .page-title{font-size:1.8rem}
@@ -199,6 +202,7 @@ const STATUS_META: Record<string, { label: string; color: string; bg: string; bo
       .logout-btn{display:none}
       .main{padding:1.5rem .75rem 2.5rem}
       .page-title{font-size:1.5rem}
+      .status-badge{font-size:.65rem;padding:.3rem .7rem}
     }
   </style>
 </head>
@@ -214,6 +218,9 @@ const STATUS_META: Record<string, { label: string; color: string; bg: string; bo
       <a href="/tienda" class="nav-link">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Inicio
       </a>
+      <a href="/tienda" class="nav-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>Tienda
+      </a>
       <a href="/tienda/pedidos" class="nav-link">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"/></svg>Mis Pedidos
       </a>
@@ -227,7 +234,7 @@ const STATUS_META: Record<string, { label: string; color: string; bg: string; bo
     <div class="nav-right">
       <span class="nav-greeting">Hola, <strong>{firstName}</strong></span>
       <button class="logout-btn" id="logout-btn">Salir</button>
-      <button class="hamburger-btn" id="hamburger-btn" onclick="toggleMobileMenu()">
+      <button class="hamburger-btn" id="hamburger-btn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
       </button>
     </div>
@@ -238,6 +245,9 @@ const STATUS_META: Record<string, { label: string; color: string; bg: string; bo
   <a href="/tienda" class="mobile-menu-item">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Inicio
   </a>
+  <a href="/tienda" class="mobile-menu-item">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>Tienda
+  </a>
   <a href="/tienda/pedidos" class="mobile-menu-item">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"/></svg>Mis Pedidos
   </a>
@@ -247,7 +257,7 @@ const STATUS_META: Record<string, { label: string; color: string; bg: string; bo
   <a href="/tienda/perfil" class="mobile-menu-item">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Perfil
   </a>
-  <button class="mobile-menu-item" style="color:#f87171" onclick="doLogout()">
+  <button class="mobile-menu-item" style="color:#f87171" id="mobile-logout">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>Salir
   </button>
 </div>
@@ -356,29 +366,35 @@ const STATUS_META: Record<string, { label: string; color: string; bg: string; bo
   })}
 </main>
 
-<script>
-// @ts-nocheck
-// Sincronizar nombre desde localStorage
+<script is:inline>
 (function() {
   var savedName = localStorage.getItem('milagro_full_name');
   if (savedName) {
     var greet = document.querySelector('.nav-greeting strong');
-    if (greet) {
-      greet.textContent = savedName.split(' ')[0];
-    }
+    if (greet) { greet.textContent = savedName.split(' ')[0]; }
   }
 })();
 
-window.toggleMobileMenu = function() {
+function toggleMobileMenu() {
   document.getElementById('mobile-menu').classList.toggle('open');
-};
-window.doLogout = function() {
+}
+
+function doLogout() {
   document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
   document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
   localStorage.removeItem('milagro_full_name');
   window.location.href = '/auth/login';
-};
-document.getElementById('logout-btn')?.addEventListener('click', window.doLogout);
+}
+
+document.getElementById('hamburger-btn').addEventListener('click', toggleMobileMenu);
+document.getElementById('logout-btn')?.addEventListener('click', doLogout);
+document.getElementById('mobile-logout')?.addEventListener('click', doLogout);
+
+document.querySelectorAll('.mobile-menu-item').forEach(function(item) {
+  item.addEventListener('click', function() {
+    document.getElementById('mobile-menu').classList.remove('open');
+  });
+});
 </script>
 </body>
 </html>
