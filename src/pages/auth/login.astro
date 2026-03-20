@@ -233,14 +233,16 @@ const registered = Astro.url.searchParams.get('registered');
 
     var sess = result.data.session;
 
-    // ── Guardar tokens en AMBOS lugares (localStorage y cookies) ──
+    // ── Guardar tokens en localStorage ──
     localStorage.setItem('sb-access-token', sess.access_token);
     localStorage.setItem('sb-refresh-token', sess.refresh_token);
 
-    // ── Guardar en cookies — compatible mode ──
+    console.log('✓ Tokens almacenados en localStorage');
+
+    // ── Guardar en cookies también ──
     var secure = location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = 'sb-access-token='  + sess.access_token  + '; path=/; max-age=86400; SameSite=Lax' + secure;
-    document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/; max-age=604800; SameSite=Lax' + secure;
+    document.cookie = 'sb-access-token=' + sess.access_token + '; path=/;' + secure;
+    document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/;' + secure;
 
     // Debug: Verificar tokens guardados
     console.log('✓ Tokens guardados en login:', {

@@ -656,14 +656,9 @@ document.getElementById('logout-btn').addEventListener('click', function() {
   localStorage.removeItem('sb-access-token');
   localStorage.removeItem('sb-refresh-token');
   localStorage.removeItem('user-first-name');
-  var pastDate = new Date(0).toUTCString();
-  document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
-  document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
-  document.cookie = 'sb-access-token=; expires=' + pastDate + '; path=/;';
-  document.cookie = 'sb-refresh-token=; expires=' + pastDate + '; path=/;';
-  document.cookie = 'sb-access-token=; Max-Age=0; path=/; SameSite=Lax;';
-  document.cookie = 'sb-refresh-token=; Max-Age=0; path=/; SameSite=Lax;';
-  window.location.href = '/auth/login';
+  document.cookie = 'sb-access-token=;path=/;expires=Thu, 01 Jan 1970 00:00:00 UTC;';
+  document.cookie = 'sb-refresh-token=;path=/;expires=Thu, 01 Jan 1970 00:00:00 UTC;';
+  setTimeout(() => window.location.href = '/auth/login', 100);
 });
 
 // Hamburguesa
