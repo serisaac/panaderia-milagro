@@ -1,12 +1,13 @@
 import { defineMiddleware } from 'astro:middleware'
 
-const publicRoutes = [
+// Cache de rutas para evitar búsquedas repetidas
+const publicRoutesSet = new Set([
   '/',
   '/auth/login',
   '/auth/register',
-]
+])
 
-const protectedButValidatedInternallyRoutes = [
+const protectedRoutesSet = new Set([
   '/tienda',
   '/tienda/index',
   '/tienda/perfil',
@@ -17,23 +18,22 @@ const protectedButValidatedInternallyRoutes = [
   '/empleado/empleadoIndex',
   '/empleado/empleadoEntregas',
   '/dashboard',
-]
+])
 
-export const onRequest = defineMiddleware(async (context, next) => {
+export const onRequest = defineMiddleware((context, next) => {
   const { pathname } = context.url
 
-  if (publicRoutes.includes(pathname)) {
+  // Rutas públicas - Sin verificación
+  if (publicRoutesSet.has(pathname)) {
     return next()
   }
 
-  const isProtectedButValidated = protectedButValidatedInternallyRoutes.some(
-    route => pathname === route || pathname.startsWith(route + '/')
-  )
-
-  if (isProtectedButValidated) {
+  // Rutas protegidas pero validadas internamente
+  if (protectedRoutesSet.has(pathname) || Array.from(protectedRoutesSet).some(route => pathname.startsWith(route + '/'))) {
     return next()
   }
 
+  // Verificar token para otras rutas
   const accessToken = context.cookies.get('sb-access-token')?.value
 
   if (!accessToken) {

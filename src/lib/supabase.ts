@@ -1,10 +1,10 @@
 /// <reference types="astro/client" />
 import { createClient } from '@supabase/supabase-js'
+import { getCachedSupabaseConfig } from './config'
 
-const supabaseUrl = 'https://qjxhmgbumghawwdjtvmd.supabase.co'
-const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+const { url: supabaseUrl, anonKey: supabaseAnonKey } = getCachedSupabaseConfig()
 
-// Cliente para browser
+// Cliente para browser (con cache)
 export const supabase = createClient(supabaseUrl, supabaseAnonKey)
 
 // Cliente SSR configurado correctamente

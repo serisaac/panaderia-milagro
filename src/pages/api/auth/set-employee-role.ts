@@ -1,9 +1,9 @@
 import type { APIRoute } from 'astro'
 import { createClient } from '@supabase/supabase-js'
+import { getCachedSupabaseConfig } from '../../../lib/config'
 
 export const POST: APIRoute = async ({ request, cookies }) => {
-  const SUPA_URL = 'https://qjxhmgbumghawwdjtvmd.supabase.co'
-  const SUPA_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+  const { url: SUPA_URL, anonKey: SUPA_ANON } = getCachedSupabaseConfig()
   
   const token = cookies.get('sb-access-token')?.value
   if (!token) {

@@ -3,6 +3,10 @@ const accessToken = Astro.cookies.get('sb-access-token')
 if (accessToken) {
   return Astro.redirect('/dashboard')
 }
+
+// Obtener credenciales de entorno
+const SUPA_URL = import.meta.env.PUBLIC_SUPABASE_URL as string;
+const SUPA_ANON = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
 ---
 
 <!DOCTYPE html>
@@ -92,6 +96,11 @@ if (accessToken) {
     .form-footer a:hover { border-color: var(--gold); }
     @media (max-width: 768px) { .page { grid-template-columns: 1fr; } .left { display: none; } .right { padding: 2rem 1.5rem; } }
   </style>
+  <script define:vars={{SUPA_URL, SUPA_ANON}}>
+    // Inyectar credenciales en window para scripts del cliente
+    window.SUPA_URL = SUPA_URL;
+    window.SUPA_ANON = SUPA_ANON;
+  </script>
 </head>
 <body>
   <div class="page">
@@ -366,8 +375,8 @@ if (accessToken) {
 
     var { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     var sb = createClient(
-      'https://qjxhmgbumghawwdjtvmd.supabase.co',
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
+      window.SUPA_URL || 'https://qjxhmgbumghawwdjtvmd.supabase.co',
+      window.SUPA_ANON || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
     );
 
     var result = await sb.auth.signUp({

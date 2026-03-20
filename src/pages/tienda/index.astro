@@ -1,8 +1,8 @@
 ---
 import { createClient } from '@supabase/supabase-js';
 
-const SUPA_URL  = 'https://qjxhmgbumghawwdjtvmd.supabase.co';
-const SUPA_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI';
+const SUPA_URL  = import.meta.env.PUBLIC_SUPABASE_URL as string;
+const SUPA_ANON = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
 
 // ── Sesión OPCIONAL — tienda pública ──
 const token = Astro.cookies.get('sb-access-token')?.value ?? '';
@@ -140,8 +140,54 @@ const isLoggedIn = !!user;
     .card-front-footer{display:flex;align-items:center;justify-content:space-between;margin-top:.6rem}
     .product-price{font-family:'Jost',sans-serif;font-size:1.25rem;font-weight:700;background:linear-gradient(90deg,var(--dorado),var(--dorado-claro));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;line-height:1}
     .product-price .currency{font-size:.75rem;font-weight:500;vertical-align:super;margin-right:1px}
+
+    /* ── FLIP HINT — base (desktop) ── */
     .flip-hint{font-size:.6rem;color:rgba(201,151,58,.45);letter-spacing:.1em;text-transform:uppercase;display:flex;align-items:center;gap:.28rem}
     .flip-hint svg{width:12px;height:12px}
+
+    /* ── FLIP HINT — móvil: visible pero discreto ── */
+    @media(max-width:768px){
+      .flip-hint{
+        font-size:.62rem;
+        font-weight:600;
+        color:rgba(232,201,122,.85);
+        letter-spacing:.1em;
+        border:1px solid rgba(201,151,58,.35);
+        border-radius:12px;
+        padding:.18rem .5rem;
+        gap:.28rem;
+        text-shadow:0 0 6px rgba(232,201,122,.3);
+        flex-shrink:0;
+      }
+      .flip-hint svg{
+        width:11px;
+        height:11px;
+        filter:drop-shadow(0 0 3px rgba(232,201,122,.5));
+      }
+      /* footer: precio y "ver más" nunca se aplastan con precios largos */
+      .card-front-footer{
+        display:flex;
+        align-items:center;
+        justify-content:space-between;
+        gap:.3rem;
+        flex-wrap:nowrap;
+        min-width:0;
+        margin-top:.5rem;
+      }
+      .product-price{
+        font-size:1rem;
+        white-space:nowrap;
+        flex-shrink:1;
+        min-width:0;
+        overflow:hidden;
+      }
+      .product-price .currency{font-size:.65rem}
+    }
+    @media(max-width:380px){
+      .product-price{font-size:.88rem}
+      .flip-hint{font-size:.55rem;padding:.14rem .38rem}
+    }
+
     .card-back{background:linear-gradient(145deg,#2C1810 0%,#1a0e08 55%,#0f0806 100%);border:1px solid rgba(201,151,58,.32);transform:rotateY(180deg);display:flex;flex-direction:column;padding:1.4rem 1.35rem 1.2rem;justify-content:space-between}
     .card-back::before{content:'';position:absolute;top:-50px;right:-50px;width:140px;height:140px;border-radius:50%;background:radial-gradient(circle,rgba(201,151,58,.14) 0%,transparent 70%);pointer-events:none}
     .card-back::after{content:'';position:absolute;bottom:-40px;left:-40px;width:100px;height:100px;border-radius:50%;background:radial-gradient(circle,rgba(201,151,58,.08) 0%,transparent 70%);pointer-events:none}
