@@ -683,6 +683,7 @@ var USER_NAME = firstName;
     // Limpiar localStorage
     localStorage.removeItem('sb-access-token');
     localStorage.removeItem('sb-refresh-token');
+    localStorage.removeItem('user-first-name');
     
     // Limpiar cookies
     document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
@@ -704,6 +705,56 @@ var USER_NAME = firstName;
       doLogout();
     });
   }
+
+  /* ── FALLBACK: Si hay token en localStorage pero no mostró usuario, actualizar UI ── */
+  (function checkLocalStorageFallback() {
+    const token = localStorage.getItem('sb-access-token');
+    const firstName = localStorage.getItem('user-first-name') || 'Cliente';
+    
+    if (token && firstName && firstName !== 'Cliente') {
+      // El servidor no renderizó con usuario, pero lo tenemos en localStorage
+      // Actualizar UI del navbar
+      const navUser = document.querySelector('.nav-user');
+      const navCtas = document.querySelector('.nav-ctas');
+      
+      if (navUser) {
+        navUser.innerHTML = `Hola, <strong>${firstName}</strong>`;
+      }
+      
+      // Si existe el HTML de "Iniciar sesión", reemplazarlo con logout
+      if (navCtas) {
+        const loginLink = navCtas.querySelector('a[href="/auth/login"]');
+        const registerLink = navCtas.querySelector('a[href="/auth/register"]');
+        
+        if (loginLink || registerLink) {
+          navCtas.innerHTML = `
+            <span class="nav-user">Hola, <strong>${firstName}</strong></span>
+            <button class="btn-ghost" id="logout-btn-fallback" style="cursor:pointer;font-family:inherit">Salir</button>
+          `;
+          
+          // Agregar evento logout al nuevo botón
+          const logoutFallback = document.getElementById('logout-btn-fallback');
+          if (logoutFallback) {
+            logoutFallback.addEventListener('click', doLogout);
+          }
+        }
+      }
+      
+      // Lo mismo para móvil
+      const mobileCtAs = document.querySelector('.nav-mobile-ctas');
+      if (mobileCtAs && mobileCtAs.querySelector('a[href="/auth/login"]')) {
+        mobileCtAs.innerHTML = `
+          <span style="color:var(--ts);font-size:.9rem">Hola, ${firstName}</span>
+          <button class="btn-fill" id="logout-mobile-fallback" style="cursor:pointer;font-family:inherit;width:100%;text-align:center">Salir</button>
+        `;
+        
+        const logoutMobileFallback = document.getElementById('logout-mobile-fallback');
+        if (logoutMobileFallback) {
+          logoutMobileFallback.addEventListener('click', doLogout);
+        }
+      }
+    }
+  })();
 })();
 </script>
 </body>

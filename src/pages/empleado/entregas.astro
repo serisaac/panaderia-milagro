@@ -655,6 +655,7 @@ window.addEventListener('load', async function() {
 document.getElementById('logout-btn').addEventListener('click', function() {
   localStorage.removeItem('sb-access-token');
   localStorage.removeItem('sb-refresh-token');
+  localStorage.removeItem('user-first-name');
   document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
   document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
   window.location.href = '/auth/login';

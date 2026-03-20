@@ -251,7 +251,7 @@ const registered = Astro.url.searchParams.get('registered');
     });
 
     // Proteger consulta a profiles con error handling
-    var profResult = await supabase.from('profiles').select('role').eq('id', result.data.user.id).maybeSingle();
+    var profResult = await supabase.from('profiles').select('role, full_name').eq('id', result.data.user.id).maybeSingle();
     
     if (profResult.error) {
       console.error('✗ Error consultando perfil:', profResult.error);
@@ -261,6 +261,13 @@ const registered = Astro.url.searchParams.get('registered');
     }
     
     var role = profResult.data?.role ?? 'cliente';
+    var fullName = profResult.data?.full_name ?? 'Cliente';
+    var firstName = fullName.split(' ')[0];
+    
+    // ── Guardar firstName en localStorage para fallback en index.astro ──
+    localStorage.setItem('user-first-name', firstName);
+    console.log('✓ Usuario guardado localmente:', firstName);
+    
     var dest = role === 'admin' ? '/dashboard' : role === 'empleado' ? '/empleado' : '/tienda';
     window.location.replace(dest);
   });
