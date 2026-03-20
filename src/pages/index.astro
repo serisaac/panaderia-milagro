@@ -692,6 +692,9 @@ var USER_NAME = firstName;
     console.log('✓ Logout completado - tokens limpiados');
     window.location.href = '/';
   }
+  
+  // Hacer global para acceso desde fallback
+  window.doLogout = doLogout;
 
   if (logoutBtn) {
     logoutBtn.addEventListener('click', function(e) {
@@ -735,7 +738,10 @@ var USER_NAME = firstName;
           // Agregar evento logout al nuevo botón
           const logoutFallback = document.getElementById('logout-btn-fallback');
           if (logoutFallback) {
-            logoutFallback.addEventListener('click', doLogout);
+            logoutFallback.addEventListener('click', function(e) {
+              e.preventDefault();
+              doLogout();
+            });
           }
         }
       }
@@ -750,7 +756,10 @@ var USER_NAME = firstName;
         
         const logoutMobileFallback = document.getElementById('logout-mobile-fallback');
         if (logoutMobileFallback) {
-          logoutMobileFallback.addEventListener('click', doLogout);
+          logoutMobileFallback.addEventListener('click', function(e) {
+            e.preventDefault();
+            doLogout();
+          });
         }
       }
     }
