@@ -233,6 +233,10 @@ const registered = Astro.url.searchParams.get('registered');
 
     var sess = result.data.session;
 
+    // ── Guardar tokens en AMBOS lugares (localStorage y cookies) ──
+    localStorage.setItem('sb-access-token', sess.access_token);
+    localStorage.setItem('sb-refresh-token', sess.refresh_token);
+
     // ── FIX: agregar Secure en producción (HTTPS) ──
     var secure = location.protocol === 'https:' ? '; Secure' : '';
     document.cookie = 'sb-access-token='  + sess.access_token  + '; path=/; max-age=86400;  SameSite=Lax' + secure;
