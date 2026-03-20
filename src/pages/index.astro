@@ -501,6 +501,13 @@ footer{border-top:1px solid rgba(201,151,58,.1);padding:2.8rem 4rem;display:flex
 <script is:inline define:vars={{ isLoggedIn, firstName }}>
 // @ts-nocheck
 (function(){
+  /* ── BFCACHE FIX: forzar reload si la página viene del historial ── */
+  window.addEventListener('pageshow', function(e) {
+    if (e.persisted) {
+      window.location.reload();
+    }
+  });
+
   /* ── CURSOR ── */
   var dot = document.getElementById('cur-dot');
   var cross = document.getElementById('cur-cross');
