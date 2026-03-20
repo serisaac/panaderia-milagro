@@ -76,10 +76,8 @@ const registered = Astro.url.searchParams.get('registered');
     input{width:100%;padding:.85rem 1rem .85rem 2.8rem;background:white;border:1.5px solid rgba(61,35,20,.12);border-radius:10px;font-family:'Jost',sans-serif;font-size:.95rem;color:var(--brown);transition:border-color .3s,box-shadow .3s;outline:none}
     input::placeholder{color:rgba(61,35,20,.3)}
     input:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(201,150,58,.1);background:#FFFDF8}
-    /* Validación visual */
     input.is-error{border-color:#C0392B !important;box-shadow:0 0 0 3px rgba(192,57,43,.08) !important}
     input.is-ok{border-color:#27AE60 !important;box-shadow:0 0 0 3px rgba(39,174,96,.08) !important}
-    /* Error inline */
     .field-msg{font-size:.74rem;color:#C0392B;margin-top:.3rem;display:none;padding-left:.1rem}
     .field-msg.show{display:block}
     @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}60%{transform:translateX(5px)}80%{transform:translateX(-3px)}}
@@ -100,7 +98,6 @@ const registered = Astro.url.searchParams.get('registered');
     }
   </style>
   <script define:vars={{SUPA_URL, SUPA_ANON}}>
-    // Inyectar credenciales en window para scripts del cliente
     window.SUPA_URL = SUPA_URL;
     window.SUPA_ANON = SUPA_ANON;
   </script>
@@ -182,17 +179,13 @@ const registered = Astro.url.searchParams.get('registered');
     }
   }
 
-  // Validación blur
   document.getElementById('email').addEventListener('blur', function(){
     if (this.value.trim()) mark('email', 'err-email', okEmail(this.value));
   });
   document.getElementById('password').addEventListener('blur', function(){
-    if (this.value) {
-      mark('password', 'err-password', this.value.length > 0);
-    }
+    if (this.value) mark('password', 'err-password', this.value.length > 0);
   });
 
-  // Limpiar al escribir
   document.getElementById('email').addEventListener('input', function(){
     this.classList.remove('is-error');
     document.getElementById('err-email').classList.remove('show');
@@ -202,7 +195,6 @@ const registered = Astro.url.searchParams.get('registered');
     document.getElementById('err-password').classList.remove('show');
   });
 
-  // Submit
   document.getElementById('loginForm').addEventListener('submit', async function(e) {
     e.preventDefault();
     var emailV = document.getElementById('email').value;
@@ -215,7 +207,6 @@ const registered = Astro.url.searchParams.get('registered');
 
     mark('email',    'err-email',    emailOk);
     mark('password', 'err-password', passOk);
-
     if (!emailOk || !passOk) return;
 
     var btn = document.getElementById('submitBtn');
@@ -233,7 +224,6 @@ const registered = Astro.url.searchParams.get('registered');
     if (result.error || !result.data?.session) {
       errorMsg.textContent   = '✕  Correo o contraseña incorrectos.';
       errorMsg.style.display = 'flex';
-      // Marcar ambos campos como error pero sin mensaje detallado (por seguridad)
       document.getElementById('email').classList.add('is-error');
       document.getElementById('password').classList.add('is-error');
       btn.disabled    = false;
@@ -242,8 +232,11 @@ const registered = Astro.url.searchParams.get('registered');
     }
 
     var sess = result.data.session;
-    document.cookie = 'sb-access-token='  + sess.access_token  + '; path=/; max-age=86400;  SameSite=Lax';
-    document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/; max-age=604800; SameSite=Lax';
+
+    // ── FIX: agregar Secure en producción (HTTPS) ──
+    var secure = location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = 'sb-access-token='  + sess.access_token  + '; path=/; max-age=86400;  SameSite=Lax' + secure;
+    document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/; max-age=604800; SameSite=Lax' + secure;
 
     var profResult = await supabase.from('profiles').select('role').eq('id', result.data.user.id).maybeSingle();
     var role = profResult.data?.role ?? 'cliente';
