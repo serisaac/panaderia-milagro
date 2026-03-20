@@ -167,13 +167,9 @@ const registered = Astro.url.searchParams.get('registered');
     var err = document.getElementById(errId);
     if (!inp || !err) return;
     if (isValid) {
-      inp.classList.add('is-ok');
-      inp.classList.remove('is-error');
-      err.classList.remove('show');
+      inp.classList.add('is-ok'); inp.classList.remove('is-error'); err.classList.remove('show');
     } else {
-      inp.classList.add('is-error');
-      inp.classList.remove('is-ok');
-      err.classList.add('show');
+      inp.classList.add('is-error'); inp.classList.remove('is-ok'); err.classList.add('show');
       inp.classList.add('shake');
       setTimeout(function(){ inp.classList.remove('shake'); }, 400);
     }
@@ -185,7 +181,6 @@ const registered = Astro.url.searchParams.get('registered');
   document.getElementById('password').addEventListener('blur', function(){
     if (this.value) mark('password', 'err-password', this.value.length > 0);
   });
-
   document.getElementById('email').addEventListener('input', function(){
     this.classList.remove('is-error');
     document.getElementById('err-email').classList.remove('show');
@@ -204,71 +199,43 @@ const registered = Astro.url.searchParams.get('registered');
 
     var emailOk = okEmail(emailV);
     var passOk  = passV.length > 0;
-
-    mark('email',    'err-email',    emailOk);
+    mark('email', 'err-email', emailOk);
     mark('password', 'err-password', passOk);
     if (!emailOk || !passOk) return;
 
     var btn = document.getElementById('submitBtn');
-    btn.disabled    = true;
+    btn.disabled = true;
     btn.textContent = 'Verificando...';
 
     var { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-    var supabase = createClient(
-      window.SUPA_URL || 'https://qjxhmgbumghawwdjtvmd.supabase.co',
-      window.SUPA_ANON || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqeGhtZ2J1bWdoYXd3ZGp0dm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIwNTk4MjQsImV4cCI6MjA4NzYzNTgyNH0.ibCdXcMJKvy_wEOMbvnCD5Sucf9CjdFGsqSOkPClODI'
-    );
+    var supabase = createClient(window.SUPA_URL, window.SUPA_ANON);
 
     var result = await supabase.auth.signInWithPassword({ email: emailV.trim(), password: passV });
 
     if (result.error || !result.data?.session) {
-      errorMsg.textContent   = '✕  Correo o contraseña incorrectos.';
+      errorMsg.textContent = '✕  Correo o contraseña incorrectos.';
       errorMsg.style.display = 'flex';
       document.getElementById('email').classList.add('is-error');
       document.getElementById('password').classList.add('is-error');
-      btn.disabled    = false;
+      btn.disabled = false;
       btn.textContent = 'Entrar a mi cuenta';
       return;
     }
 
     var sess = result.data.session;
 
-    // ── Guardar tokens en localStorage ──
-    localStorage.setItem('sb-access-token', sess.access_token);
-    localStorage.setItem('sb-refresh-token', sess.refresh_token);
+    // ── SETEAR COOKIES: formato exacto que el servidor de Astro puede leer ──
+    // Sin SameSite = más compatible. Con Secure solo en HTTPS.
+    var isHttps = location.protocol === 'https:';
+    var expAccess  = new Date(Date.now() + 86400000).toUTCString();   // 1 día
+    var expRefresh = new Date(Date.now() + 604800000).toUTCString();  // 7 días
 
-    console.log('✓ Tokens almacenados en localStorage');
+    document.cookie = 'sb-access-token='  + sess.access_token  + '; path=/; expires=' + expAccess  + (isHttps ? '; Secure' : '');
+    document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/; expires=' + expRefresh + (isHttps ? '; Secure' : '');
 
-    // ── Guardar en cookies también ──
-    var secure = location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = 'sb-access-token=' + sess.access_token + '; path=/;' + secure;
-    document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/;' + secure;
-
-    // Debug: Verificar tokens guardados
-    console.log('✓ Tokens guardados en login:', {
-      hasAccessLocalStorage: localStorage.getItem('sb-access-token') ? 'sí' : 'no',
-      hasRefreshLocalStorage: localStorage.getItem('sb-refresh-token') ? 'sí' : 'no',
-      hasCookies: document.cookie.includes('sb-access-token') ? 'sí' : 'no'
-    });
-
-    // Proteger consulta a profiles con error handling
-    var profResult = await supabase.from('profiles').select('role, full_name').eq('id', result.data.user.id).maybeSingle();
-    
-    if (profResult.error) {
-      console.error('✗ Error consultando perfil:', profResult.error);
-      // Tokens guardados correctamente - ir a tienda si hay error en perfil
-      window.location.replace('/tienda');
-      return;
-    }
-    
+    // Ir al destino según rol
+    var profResult = await supabase.from('profiles').select('role').eq('id', result.data.user.id).maybeSingle();
     var role = profResult.data?.role ?? 'cliente';
-    var fullName = profResult.data?.full_name ?? 'Cliente';
-    var firstName = fullName.split(' ')[0];
-    
-    // ── Guardar firstName en localStorage para fallback en index.astro ──
-    localStorage.setItem('user-first-name', firstName);
-    console.log('✓ Usuario guardado localmente:', firstName);
-    
     var dest = role === 'admin' ? '/dashboard' : role === 'empleado' ? '/empleado' : '/tienda';
     window.location.replace(dest);
   });
