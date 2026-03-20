@@ -24,15 +24,14 @@
       
       if (token) {
         const maxAge = 24 * 60 * 60;
-        // Compatible mode: SameSite=None; Secure en HTTPS
-        var secure = location.protocol === 'https:' ? '; Secure; SameSite=None' : '';
-        document.cookie = `sb-access-token=${token}; path=/; max-age=${maxAge}` + secure;
+        var secure = location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `sb-access-token=${token}; path=/; max-age=${maxAge}; SameSite=Lax` + secure;
       }
       
       if (refresh) {
         const maxAge = 7 * 24 * 60 * 60;
-        var secure = location.protocol === 'https:' ? '; Secure; SameSite=None' : '';
-        document.cookie = `sb-refresh-token=${refresh}; path=/; max-age=${maxAge}` + secure;
+        var secure = location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `sb-refresh-token=${refresh}; path=/; max-age=${maxAge}; SameSite=Lax` + secure;
       }
     }
   </script>

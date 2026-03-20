@@ -685,12 +685,27 @@ var USER_NAME = firstName;
     localStorage.removeItem('sb-refresh-token');
     localStorage.removeItem('user-first-name');
     
-    // Limpiar cookies
+    // Limpiar cookies de MÚLTIPLES formas (para asegurar que se limpien)
+    // Método 1: Max-Age
     document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
     document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
     
-    console.log('✓ Logout completado - tokens limpiados');
-    window.location.href = '/';
+    // Método 2: expires en el pasado (más compatible)
+    var pastDate = new Date(0).toUTCString();
+    document.cookie = 'sb-access-token=; expires=' + pastDate + '; path=/;';
+    document.cookie = 'sb-refresh-token=; expires=' + pastDate + '; path=/;';
+    
+    // Método 3: SameSite variations
+    document.cookie = 'sb-access-token=; Max-Age=0; path=/; SameSite=None; Secure';
+    document.cookie = 'sb-refresh-token=; Max-Age=0; path=/; SameSite=None; Secure';
+    
+    console.log('✓ Logout completado - cookies y localStorage limpiados');
+    console.log('Cookies después de logout:', document.cookie);
+    
+    // Esperar un poco y luego recargar para asegurar que se aplicaron los cambios
+    setTimeout(function() {
+      window.location.href = '/';
+    }, 300);
   }
   
   // Hacer global para acceso desde fallback

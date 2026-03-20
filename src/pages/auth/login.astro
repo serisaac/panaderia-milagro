@@ -237,11 +237,10 @@ const registered = Astro.url.searchParams.get('registered');
     localStorage.setItem('sb-access-token', sess.access_token);
     localStorage.setItem('sb-refresh-token', sess.refresh_token);
 
-    // ── Guardar en cookies — compatible con Vercel HTTPS ──
-    // No agrega SameSite porque puede causar problemas en navegación cross-tab
-    var secure = location.protocol === 'https:' ? '; Secure; SameSite=None' : '';
-    document.cookie = 'sb-access-token='  + sess.access_token  + '; path=/; max-age=86400' + secure;
-    document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/; max-age=604800' + secure;
+    // ── Guardar en cookies — compatible mode ──
+    var secure = location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = 'sb-access-token='  + sess.access_token  + '; path=/; max-age=86400; SameSite=Lax' + secure;
+    document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/; max-age=604800; SameSite=Lax' + secure;
 
     // Debug: Verificar tokens guardados
     console.log('✓ Tokens guardados en login:', {
