@@ -241,9 +241,18 @@ const registered = Astro.url.searchParams.get('registered');
       document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/; max-age=604800; Secure; SameSite=Lax';
     }
 
-    // Obtener rol y redirigir
-    var profResult = await supabase.from('profiles').select('role').eq('id', result.data.user.id).maybeSingle();
+    // ── Obtener perfil (rol + nombre) ──
+    var profResult = await supabase.from('profiles').select('role, full_name').eq('id', result.data.user.id).maybeSingle();
     var role = profResult.data?.role ?? 'cliente';
+    var fullName = profResult.data?.full_name ?? 'Cliente';
+    var firstName = fullName.split(' ')[0] || 'Cliente';
+    
+    // ── Guardar nombre en localStorage para que index.astro lo use ──
+    localStorage.setItem('user-first-name', firstName);
+    localStorage.setItem('sb-user-email', result.data.user.email || '');
+    
+    console.log('✓ Login exitoso:', firstName);
+    
     var dest = role === 'admin' ? '/dashboard' : role === 'empleado' ? '/empleado' : '/tienda';
     window.location.replace(dest);
   });
