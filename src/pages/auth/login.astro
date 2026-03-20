@@ -224,16 +224,24 @@ const registered = Astro.url.searchParams.get('registered');
 
     var sess = result.data.session;
 
-    // ── SETEAR COOKIES: formato exacto que el servidor de Astro puede leer ──
-    // Sin SameSite = más compatible. Con Secure solo en HTTPS.
-    var isHttps = location.protocol === 'https:';
-    var expAccess  = new Date(Date.now() + 86400000).toUTCString();   // 1 día
-    var expRefresh = new Date(Date.now() + 604800000).toUTCString();  // 7 días
+    // ── PASO CLAVE: setear cookies desde el SERVIDOR via API route ──
+    // Esto garantiza que Vercel las reciba correctamente en el siguiente request
+    var apiRes = await fetch('/api/set-session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        access_token: sess.access_token,
+        refresh_token: sess.refresh_token
+      })
+    });
 
-    document.cookie = 'sb-access-token='  + sess.access_token  + '; path=/; expires=' + expAccess  + (isHttps ? '; Secure' : '');
-    document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/; expires=' + expRefresh + (isHttps ? '; Secure' : '');
+    if (!apiRes.ok) {
+      // Fallback: si la API falla, setear manualmente
+      document.cookie = 'sb-access-token=' + sess.access_token + '; path=/; max-age=86400; Secure; SameSite=Lax';
+      document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/; max-age=604800; Secure; SameSite=Lax';
+    }
 
-    // Ir al destino según rol
+    // Obtener rol y redirigir
     var profResult = await supabase.from('profiles').select('role').eq('id', result.data.user.id).maybeSingle();
     var role = profResult.data?.role ?? 'cliente';
     var dest = role === 'admin' ? '/dashboard' : role === 'empleado' ? '/empleado' : '/tienda';

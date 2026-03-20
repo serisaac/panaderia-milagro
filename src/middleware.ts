@@ -1,10 +1,10 @@
 import { defineMiddleware } from 'astro:middleware'
 
-// Cache de rutas para evitar búsquedas repetidas
 const publicRoutesSet = new Set([
   '/',
   '/auth/login',
   '/auth/register',
+  '/api/set-session',  // ← NUEVO: permitir sin token
 ])
 
 const protectedRoutesSet = new Set([
@@ -23,12 +23,17 @@ const protectedRoutesSet = new Set([
 export const onRequest = defineMiddleware((context, next) => {
   const { pathname } = context.url
 
-  // Rutas públicas - Sin verificación
+  // Rutas públicas y APIs — sin verificación
   if (publicRoutesSet.has(pathname)) {
     return next()
   }
 
-  // Rutas protegidas pero validadas internamente
+  // Todas las rutas /api/* son públicas por defecto
+  if (pathname.startsWith('/api/')) {
+    return next()
+  }
+
+  // Rutas protegidas validadas internamente
   if (protectedRoutesSet.has(pathname) || Array.from(protectedRoutesSet).some(route => pathname.startsWith(route + '/'))) {
     return next()
   }
