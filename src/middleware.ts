@@ -4,7 +4,8 @@ const publicRoutesSet = new Set([
   '/',
   '/auth/login',
   '/auth/register',
-  '/api/set-session',  // ← NUEVO: permitir sin token
+  '/api/set-session',
+  '/api/logout',
 ])
 
 const protectedRoutesSet = new Set([
