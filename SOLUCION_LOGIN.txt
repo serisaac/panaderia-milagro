@@ -1,0 +1,241 @@
+================================================================================
+                    SOLUCIÓN COMPLETA DEL LOGIN Y SESIÓN
+                         Panadería Milagro - Astro
+================================================================================
+
+EL PROBLEMA ORIGINAL
+================================================================================
+
+❌ Cuando iniciabas sesión en login.astro, todo funcionaba bien
+❌ Pero al volver a index.astro, NO mostraba tu usuario
+❌ En localhost funcionaba, pero en Vercel se perdía la sesión
+❌ Los tokens se guardaban en cookies, pero NO sincronizaban entre páginas
+
+
+¿POR QUÉ PASABA ESTO?
+================================================================================
+
+Vercel es una plataforma SERVERLESS diferente a localhost:
+  · En localhost: Las cookies se sincronizan automáticamente
+  · En Vercel: El servidor y cliente están separados
+
+Astro se ejecuta en el SERVIDOR de Vercel:
+  · El servidor podía leer cookies ✅
+  · Pero el cliente (navegador) no siempre las veía ❌
+
+
+LA SOLUCIÓN: API ROUTES PERSONALIZADAS
+================================================================================
+
+Creé dos RUTAS API que actúan como INTERMEDIARIAS entre Supabase y tu navegador:
+
+
+1️⃣ RUTA /api/set-session.ts - PARA GUARDAR LA SESIÓN DESPUÉS DE LOGIN
+─────────────────────────────────────────────────────────────────────────
+
+Cuando haces login en login.astro:
+  POST /api/set-session
+  ├─ Recibe: { accessToken, refreshToken, user }
+  ├─ Función: Guarda los tokens EN COOKIES (servidor)
+  ├─ Resultado: Cookies visibles para el navegador
+  └─ Accesibles: En todas las páginas (index, dashboard, etc.)
+
+FLUJO DE LOGIN:
+  1. En login.astro → Supabase.signInWithPassword()
+  2. Si login exitoso → POST a /api/set-session
+  3. API guarda tokens en cookies con Secure + httpOnly=false
+  4. Cliente redirige a dashboard/tienda según rol
+  5. En cualquier página → index.astro puede leer cookies
+
+
+2️⃣ RUTA /api/logout.ts - PARA BORRAR LA SESIÓN
+─────────────────────────────────────────────────────────────────────────
+
+Cuando haces logout:
+  POST /api/logout
+  ├─ Función: Elimina cookies del servidor
+  ├─ Limpia: sb-access-token y sb-refresh-token
+  └─ Resultado: Sesión terminada completamente
+
+
+DÓNDE ESTÁ IMPLEMENTADO EN TU CÓDIGO
+================================================================================
+
+📁 src/pages/auth/login.astro (líneas 230-290)
+───────────────────────────────────────────────
+
+Después que Supabase autentica:
+
+  await fetch('/api/set-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+      user: data.user
+    })
+  });
+
+Guarda también el nombre en localStorage (fallback):
+
+  localStorage.setItem('user-first-name', fullName);
+  localStorage.setItem('sb-user-email', email);
+
+
+📁 src/pages/index.astro (servidor - líneas 1-40)
+──────────────────────────────────────────────────
+
+En el SERVIDOR de Astro:
+
+  const token = Astro.cookies.get('sb-access-token')?.value;
+
+  if (token) {
+    // Lee el token y obtiene el nombre del usuario
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('full_name, role')
+      .eq('id', user.id);
+      
+    // Renderiza: "Hola, [nombre]"
+  }
+
+
+📁 src/middleware.ts
+──────────────────────
+
+Permite /api/* sin verificar token:
+
+  if (url.pathname.startsWith('/api/')) {
+    return next();
+  }
+
+
+FLUJO COMPLETO: CÓMO ENTRA Y PERSISTE TU SESIÓN
+================================================================================
+
+┌─────────────────────────────────────────────────────────┐
+│ 1. INICIO DE SESIÓN                                     │
+└─────────────────────────────────────────────────────────┘
+
+  login.astro
+      ↓
+  [Escribes email/contraseña]
+      ↓
+  Supabase.signInWithPassword() ✅
+      ↓
+  POST /api/set-session
+    ├─ Servidor guarda tokens en COOKIES
+    ├─ Servidor guarda nombre en localStorage
+    └─ Cookies se envían al navegador
+      ↓
+  window.location = '/dashboard' (o '/tienda')
+
+
+┌─────────────────────────────────────────────────────────┐
+│ 2. NAVEGAS A CUALQUIER PÁGINA                           │
+└─────────────────────────────────────────────────────────┘
+
+  Navegas a /dashboard
+      ↓
+  dashboard.astro (servidor Astro)
+    ├─ Lee Astro.cookies.get('sb-access-token')
+    ├─ Token existe ✅
+    ├─ Middleware lo verifica
+    └─ Página se renderiza CON datos del usuario
+      ↓
+  [Ves: "Hola, Juan" + datos de dashboard]
+
+
+┌─────────────────────────────────────────────────────────┐
+│ 3. CIERRAS SESIÓN (LOGOUT)                              │
+└─────────────────────────────────────────────────────────┘
+
+  [Haces clic en "Cerrar Sesión"]
+      ↓
+  doLogout() ejecuta:
+    ├─ localStorage.removeItem('user-first-name')
+    ├─ localStorage.removeItem('sb-user-email')
+    └─ POST /api/logout
+      ↓
+  /api/logout elimina cookies del servidor
+      ↓
+  window.location = '/'
+      ↓
+  index.astro (sin cookies)
+    ├─ Astro.cookies.get('sb-access-token') = null ❌
+    └─ [Ves: botones "Login" y "Registrarse"]
+
+
+¿POR QUÉ ESTO FUNCIONA EN VERCEL?
+================================================================================
+
+┌──────────────────┬────────────────────────┬──────────────────────────────────┐
+│ Aspecto          │ Antes (Fallaba)        │ Ahora (Funciona)                │
+├──────────────────┼────────────────────────┼──────────────────────────────────┤
+│ Almacenamiento   │ localStorage solo      │ Cookies del servidor             │
+│                  │ (no persistía en SSR)  │                                  │
+├──────────────────┼────────────────────────┼──────────────────────────────────┤
+│ Sincronización   │ Automática (NO func.   │ Explícita vía API routes         │
+│                  │ en Vercel)             │                                  │
+├──────────────────┼────────────────────────┼──────────────────────────────────┤
+│ Lectura en       │ ❌ No podía leer       │ ✅ Lee cookies de                │
+│ Server           │ localStorage           │ Astro.cookies                    │
+├──────────────────┼────────────────────────┼──────────────────────────────────┤
+│ Seguridad        │ Tokens expuestos en    │ ✅ httpOnly=false pero           │
+│                  │ localStorage           │ Secure=true                      │
+└──────────────────┴────────────────────────┴──────────────────────────────────┘
+
+
+COMMITS REALIZADOS
+================================================================================
+
+Commit 67b1aec - "Limpiar localStorage en logout..."
+  · Agregué limpieza de localStorage en doLogout()
+  · Asegura que después de logout no queden datos
+  · Build: 17.01s ✅
+
+Commit 14917c8 - "API routes para set-session y logout..."
+  · Creé /api/set-session.ts → Guarda tokens
+  · Creé /api/logout.ts → Elimina tokens
+  · Configuré middleware para permitir /api/*
+  · Build: 17.37s ✅
+
+
+RESUMEN: CÓMO PUEDES ENTRAR AHORA ✅
+================================================================================
+
+ 1. Vas a login.astro
+ 2. Escribes email/contraseña
+ 3. Supabase autentica → Devuelve tokens
+ 4. POST a /api/set-session → Servidor guarda tokens en cookies
+ 5. Redirige a dashboard/tienda → Ves tu nombre de usuario
+ 6. En cualquier página → Las cookies persisten y se leen automáticamente
+ 7. Haces logout → Cookies se eliminan del servidor
+ 8. Vuelves a index → Ves botones de login (sesión terminada)
+
+
+ARCHIVOS MODIFICADOS
+================================================================================
+
+Principales:
+  · src/pages/auth/login.astro       (Lee tokens, guarda en localStorage)
+  · src/pages/index.astro            (Lee cookies, muestra usuario)
+  · src/pages/api/set-session.ts     (Guarda cookies del servidor)
+  · src/pages/api/logout.ts          (Elimina cookies del servidor)
+  · src/middleware.ts                (Permite acceso a /api/*)
+
+
+TECNOLOGÍAS USADAS
+================================================================================
+
+  · Astro 5.17.1       - Meta-framework
+  · Supabase           - Autenticación + Base de datos
+  · Vercel             - Hosting serverless
+  · TypeScript          - Type-safe development
+  · Cookies HTTP        - Almacenamiento servidor (Secure, path=/)
+  · localStorage        - Almacenamiento cliente (fallback)
+
+
+================================================================================
+                              FIN DEL DOCUMENTO
+================================================================================

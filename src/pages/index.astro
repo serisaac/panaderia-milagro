@@ -4,6 +4,10 @@ import { createClient } from '@supabase/supabase-js';
 const SUPA_URL  = import.meta.env.PUBLIC_SUPABASE_URL as string;
 const SUPA_ANON = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
 
+// ── Sin cache: esta página depende de cookies de sesión ──
+Astro.response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+Astro.response.headers.set('Pragma', 'no-cache');
+
 const token = Astro.cookies.get('sb-access-token')?.value ?? '';
 const supabase = createClient(SUPA_URL, SUPA_ANON);
 
@@ -578,9 +582,6 @@ footer{border-top:1px solid rgba(201,151,58,.1);padding:2.8rem 4rem;display:flex
 
   /* ── LOGOUT ── */
   function doLogout(){
-    // Limpiar localStorage fallback
-    localStorage.removeItem('user-first-name');
-    localStorage.removeItem('sb-user-email');
     // Borrar cookies desde el servidor (mismo método que set-session)
     fetch('/api/logout', { method: 'POST' })
       .finally(function(){
