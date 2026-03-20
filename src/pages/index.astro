@@ -680,8 +680,15 @@ var USER_NAME = firstName;
   var logoutMobile = document.getElementById('logout-mobile');
 
   function doLogout() {
+    // Limpiar localStorage
+    localStorage.removeItem('sb-access-token');
+    localStorage.removeItem('sb-refresh-token');
+    
+    // Limpiar cookies
     document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
     document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
+    
+    console.log('✓ Logout completado - tokens limpiados');
     window.location.href = '/';
   }
 

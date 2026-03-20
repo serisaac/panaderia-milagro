@@ -242,7 +242,23 @@ const registered = Astro.url.searchParams.get('registered');
     document.cookie = 'sb-access-token='  + sess.access_token  + '; path=/; max-age=86400;  SameSite=Lax' + secure;
     document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/; max-age=604800; SameSite=Lax' + secure;
 
+    // Debug: Verificar tokens guardados
+    console.log('✓ Tokens guardados en login:', {
+      hasAccessLocalStorage: localStorage.getItem('sb-access-token') ? 'sí' : 'no',
+      hasRefreshLocalStorage: localStorage.getItem('sb-refresh-token') ? 'sí' : 'no',
+      hasCookies: document.cookie.includes('sb-access-token') ? 'sí' : 'no'
+    });
+
+    // Proteger consulta a profiles con error handling
     var profResult = await supabase.from('profiles').select('role').eq('id', result.data.user.id).maybeSingle();
+    
+    if (profResult.error) {
+      console.error('✗ Error consultando perfil:', profResult.error);
+      // Tokens guardados correctamente - ir a tienda si hay error en perfil
+      window.location.replace('/tienda');
+      return;
+    }
+    
     var role = profResult.data?.role ?? 'cliente';
     var dest = role === 'admin' ? '/dashboard' : role === 'empleado' ? '/empleado' : '/tienda';
     window.location.replace(dest);

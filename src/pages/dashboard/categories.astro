@@ -577,6 +577,8 @@ const SUPABASE_KEY = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
 
   // Logout
   document.getElementById('logout-btn')?.addEventListener('click', () => {
+    localStorage.removeItem('sb-access-token');
+    localStorage.removeItem('sb-refresh-token');
     document.cookie = 'sb-access-token=; Max-Age=0; path=/;';
     document.cookie = 'sb-refresh-token=; Max-Age=0; path=/;';
     window.location.href = '/auth/login';
