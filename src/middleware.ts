@@ -1,12 +1,12 @@
 import { defineMiddleware } from 'astro:middleware'
 
-// Rutas públicas - sin verificación de token
 const publicRoutesSet = new Set([
   '/',
   '/auth/login',
   '/auth/register',
   '/api/set-session',
-  '/api/logout', // Permite logout sin token
+  '/api/logout',
+  '/api/auth/clear-session',
 ])
 
 const protectedRoutesSet = new Set([

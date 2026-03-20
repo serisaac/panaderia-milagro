@@ -590,7 +590,7 @@ footer{border-top:1px solid rgba(201,151,58,.1);padding:2.8rem 4rem;display:flex
   /* ── LOGOUT ── */
   function doLogout(){
     // Borrar cookies desde el servidor (mismo método que set-session)
-    fetch('/api/logout', { method: 'POST' })
+    fetch('/api/auth/clear-session', { method: 'POST' })
       .finally(function(){
         window.location.replace('/');
       });
