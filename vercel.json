@@ -3,7 +3,6 @@
   "devCommand": "npm run dev",
   "installCommand": "npm install",
   "framework": "astro",
-  "nodeVersion": "20.x",
   "env": [
     "PUBLIC_SUPABASE_URL",
     "PUBLIC_SUPABASE_ANON_KEY"
