@@ -88,6 +88,14 @@ const registered = Astro.url.searchParams.get('registered');
     .form-footer{text-align:center;margin-top:2rem;font-size:.85rem;color:var(--brown-light)}
     .form-footer a{color:var(--gold);text-decoration:none;font-weight:500;border-bottom:1px solid transparent;transition:border-color .2s}
     .form-footer a:hover{border-color:var(--gold)}
+    .back-home{text-align:center;margin-top:1.25rem}
+    .back-home a{font-size:.78rem;color:var(--brown-light);text-decoration:none;border-bottom:1px solid transparent;transition:all .2s;display:inline-flex;align-items:center;gap:.3rem}
+    .back-home a:hover{color:var(--brown);border-color:rgba(61,35,20,.3)}
+    @media(max-width:768px){
+      .back-home{margin-top:1.5rem}
+      .back-home a{font-size:.88rem;color:var(--brown);border:1.5px solid rgba(61,35,20,.2);border-radius:10px;padding:.65rem 1.5rem;width:100%;justify-content:center;background:rgba(61,35,20,.04)}
+      .back-home a:hover{background:rgba(61,35,20,.08);border-color:rgba(61,35,20,.35)}
+    }
     .line-deco{display:flex;align-items:center;gap:1rem;margin:1.8rem 0}
     .line-deco::before,.line-deco::after{content:'';flex:1;height:1px;background:rgba(61,35,20,.1)}
     .line-deco span{font-size:.75rem;color:rgba(61,35,20,.3);letter-spacing:.15em}
@@ -153,6 +161,9 @@ const registered = Astro.url.searchParams.get('registered');
 
       <div class="line-deco"><span>¿nuevo por aquí?</span></div>
       <p class="form-footer">¿No tienes cuenta? <a href="/auth/register">Créala ahora</a></p>
+      <div class="back-home">
+        <a href="/">← Volver al inicio</a>
+      </div>
     </div>
   </div>
 </div>
@@ -224,8 +235,6 @@ const registered = Astro.url.searchParams.get('registered');
 
     var sess = result.data.session;
 
-    // ── PASO CLAVE: setear cookies desde el SERVIDOR via API route ──
-    // Esto garantiza que Vercel las reciba correctamente en el siguiente request
     var apiRes = await fetch('/api/set-session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -236,23 +245,17 @@ const registered = Astro.url.searchParams.get('registered');
     });
 
     if (!apiRes.ok) {
-      // Fallback: si la API falla, setear manualmente
       document.cookie = 'sb-access-token=' + sess.access_token + '; path=/; max-age=86400; Secure; SameSite=Lax';
       document.cookie = 'sb-refresh-token=' + sess.refresh_token + '; path=/; max-age=604800; Secure; SameSite=Lax';
     }
 
-    // ── Obtener perfil (rol + nombre) ──
     var profResult = await supabase.from('profiles').select('role, full_name').eq('id', result.data.user.id).maybeSingle();
     var role = profResult.data?.role ?? 'cliente';
     var fullName = profResult.data?.full_name ?? 'Cliente';
     var firstName = fullName.split(' ')[0] || 'Cliente';
-    
-    // ── Guardar nombre en localStorage para que index.astro lo use ──
     localStorage.setItem('user-first-name', firstName);
     localStorage.setItem('sb-user-email', result.data.user.email || '');
-    
-    console.log('✓ Login exitoso:', firstName);
-    
+
     var dest = role === 'admin' ? '/dashboard' : role === 'empleado' ? '/empleado' : '/tienda';
     window.location.replace(dest);
   });
