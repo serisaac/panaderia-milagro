@@ -677,7 +677,8 @@ window.doLogout = function() {
   localStorage.removeItem('user-first-name');
   document.cookie = 'sb-access-token=;path=/;expires=Thu, 01 Jan 1970 00:00:00 UTC;';
   document.cookie = 'sb-refresh-token=;path=/;expires=Thu, 01 Jan 1970 00:00:00 UTC;';
-  setTimeout(() => window.location.href = '/auth/login', 100);
+  setTimeout(() => window.location.href = '/', 100);
+
 };
 window.cartQty = function(i, d) { cart[i].quantity = Math.max(1, cart[i].quantity + d); renderCartItems(); };
 window.cartRemove = function(i) { cart.splice(i, 1); renderCartItems(); };
