@@ -589,11 +589,15 @@ footer{border-top:1px solid rgba(201,151,58,.1);padding:2.8rem 4rem;display:flex
 
   /* ── LOGOUT ── */
   function doLogout(){
-    // Borrar cookies desde el servidor (mismo método que set-session)
-    fetch('/api/auth/clear-session', { method: 'POST' })
-      .finally(function(){
-        window.location.replace('/');
-      });
+    localStorage.removeItem('user-first-name');
+    localStorage.removeItem('sb-user-email');
+    // Borrar cookies directo en cliente (httpOnly=false, así que funciona)
+    var exp = 'expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/';
+    document.cookie = 'sb-access-token=; ' + exp;
+    document.cookie = 'sb-refresh-token=; ' + exp;
+    document.cookie = 'sb-access-token=; ' + exp + '; Secure; SameSite=Lax';
+    document.cookie = 'sb-refresh-token=; ' + exp + '; Secure; SameSite=Lax';
+    window.location.replace('/');
   }
   window.doLogout = doLogout;
 
