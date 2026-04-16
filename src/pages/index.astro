@@ -1,5 +1,6 @@
 ---
 import { createClient } from '@supabase/supabase-js';
+import ChatWidget from '../components/ChatWidget.astro';
 
 const SUPA_URL  = import.meta.env.PUBLIC_SUPABASE_URL as string;
 const SUPA_ANON = import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string;
@@ -615,5 +616,7 @@ footer{border-top:1px solid rgba(201,151,58,.1);padding:2.8rem 4rem;display:flex
   if(logoutMobile) logoutMobile.addEventListener('click',function(e){ e.preventDefault(); doLogout(); });
 })();
 </script>
+
+<ChatWidget />
 </body>
 </html>
