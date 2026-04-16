@@ -118,7 +118,10 @@ async def search_products(update: Update, context: ContextTypes.DEFAULT_TYPE, se
         
     except Exception as e:
         print(f"Error: {e}")
-        await update.message.reply_text("❌ Error al buscar. Intenta más tarde.")
+        await update.message.reply_text(
+            "❌ No puedo conectar con los productos en este momento.\n\n"
+            "Intenta más tarde o llama a +1 (555) 123-4567 📞"
+        )
 
 async def faq_response(update: Update, context: ContextTypes.DEFAULT_TYPE, question: str):
     """Responder preguntas frecuentes"""
