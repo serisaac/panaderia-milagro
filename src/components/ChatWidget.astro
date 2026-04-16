@@ -360,22 +360,82 @@
         return;
       }
 
+      // Preguntas sobre el bot
+      if (['quién eres', 'quien eres', 'qué eres', 'que eres', 'cuál es tu nombre', 'cual es tu nombre'].some(w => lower.includes(w))) {
+        const botIntro = [
+          '🤖 ¡Soy el asistente virtual de Panadería Milagro! Mi misión es ayudarte a encontrar el pan perfecto y realizar tus compras fácilmente. 😊',
+          '👨‍💻 Soy un asistente inteligente creado para que disfrutes de la experiencia de compra en Panadería Milagro. ¡Estoy aquí para ti! 🥖',
+          '🥖 ¡Hola! Soy el bot de Panadería Milagro, tu compañero de compras digital. Encantado de ayudarte. 💛'
+        ];
+        const randomBotIntro = botIntro[Math.floor(Math.random() * botIntro.length)];
+        addMessage(randomBotIntro);
+        return;
+      }
+
+      // Expresiones de emociones/sentimientos
+      if (['feliz', 'triste', 'mal', 'enfermo', 'cansado', 'con hambre', 'mucho hambre', 'necesito pan', 'me encanta el pan'].some(w => lower.includes(w))) {
+        if (lower.includes('con hambre') || lower.includes('mucho hambre') || lower.includes('necesito pan') || lower.includes('me encanta el pan')) {
+          const hungry = [
+            '😄 ¡Perfecto! Justamente para eso estamos. ¿Qué tipo de pan buscas? 🥖',
+            '🤤 ¡Ese es mi espíritu! Déjame ayudarte a satisfacer ese antojo. 🍞',
+            '💛 ¡Me encanta tu entusiasmo! Aquí tenemos pan artesanal delicioso. ¿Qué quieres?'
+          ];
+          const randomHungry = hungry[Math.floor(Math.random() * hungry.length)];
+          addMessage(randomHungry);
+        } else if (lower.includes('feliz')) {
+          addMessage('😊 ¡Qué bueno oír eso! ¿Y si lo celebramos con algo delicioso de nuestro horno? 🥐');
+        } else if (lower.includes('triste') || lower.includes('mal') || lower.includes('cansado')) {
+          addMessage('😔 Siento escuchar eso. Quizás algo de pan artesanal te anime. ¡Hay algo para cada ánimo! 🥖💛');
+        }
+        return;
+      }
+
+      // Expresiones de diversión/broma
+      if (['jaja', 'haha', 'lol', 'jajaja', 'te quiero', 'eres genial', 'eres lo máximo', 'eres increíble'].some(w => lower.includes(w))) {
+        const fun = [
+          '😄 ¡Me encanta tu sentido del humor! Vamos, ¿qué necesitas?',
+          '😂 ¡Ja! Me encanta. ¿Puedo ayudarte con algo?',
+          '💛 ¡Qué amable! Aquí estoy para ti. ¿Qué buscas?'
+        ];
+        const randomFun = fun[Math.floor(Math.random() * fun.length)];
+        addMessage(randomFun);
+        return;
+      }
+
       // Despedidas
-      if (['adiós', 'adios', 'chao', 'ciao', 'hasta luego', 'hasta la vista', 'nos vemos', 'bye'].some(w => lower.includes(w))) {
+      if (['adiós', 'adios', 'chao', 'ciao', 'hasta luego', 'hasta la vista', 'nos vemos', 'bye', 'bye bye', 'cuídate', 'cuidate', 'cuidarse', 'que estés bien', 'que estes bien'].some(w => lower.includes(w))) {
         const goodbyes = [
           '👋 ¡Hasta pronto! Vuelve cuando quieras. 🥖',
           '😊 ¡Gracias por visitarnos! Espero verte pronto. 🥐',
           '💛 ¡Que disfrutes! Nos vemos luego. 🍞',
           '✨ ¡Hasta la próxima! Gracias por tu compra. 🎉',
-          '🙌 ¡Adiós! No olvides que horneamos con amor cada día. 💕'
+          '🙌 ¡Adiós! No olvides que horneamos con amor cada día. 💕',
+          '👋 ¡Nos vemos! Que disfrutes tu pan. 😋',
+          '💛 ¡Que tengas un excelente día! Regresa pronto. 🌟',
+          '🥖 ¡Gracias por tu confianza! ¡Hasta luego! 😊',
+          '✨ ¡Adiós, amigo! Que vaya delicioso. 🤤'
         ];
         const randomGoodbye = goodbyes[Math.floor(Math.random() * goodbyes.length)];
         addMessage(randomGoodbye);
         return;
       }
 
-      // Saludos variados
-      if (['hola', 'hi', 'hey', 'buenos', 'buenas', 'qué tal', 'que tal', 'ey', 'holaaaa', 'holi', 'yooo', 'sup', 'ola'].some(w => lower.includes(w))) {
+      // Respuestas a Gracias
+      if (['gracias', 'thanks', 'muchas gracias', 'thank you', 'de verdad gracias', 'muy amable'].some(w => lower.includes(w))) {
+        const thanks = [
+          '😊 ¡De nada! Es un placer servir. 🥖',
+          '💛 ¡Para eso estamos! Vuelve pronto. 🥐',
+          '🙌 ¡Con gusto! Siempre es un placer. ✨',
+          '😄 ¡No hay problema! ¿Hay algo más? 🍞',
+          '👨‍🍳 ¡Por supuesto! Aquí estoy para ayudarte.'
+        ];
+        const randomThanks = thanks[Math.floor(Math.random() * thanks.length)];
+        addMessage(randomThanks);
+        return;
+      }
+
+      // Saludos variados con personalidad
+      if (['hola', 'hi', 'hey', 'buenos', 'buenas', 'qué tal', 'que tal', 'ey', 'holaaaa', 'holi', 'yooo', 'sup', 'ola', 'un gusto', 'un placer', 'encantado', 'encantada', 'como estás', 'como estas', 'cómo estás', 'cómo estas', 'qué hay', 'que hay', 'qué pasa', 'que pasa'].some(w => lower.includes(w))) {
         const greetings = [
           '👋 ¡Hola! ¿Qué te traes hoy? 😊',
           '🥖 ¡Hola! ¿Qué producto delicioso buscas?',
@@ -383,7 +443,12 @@
           '😄 ¡Oye! ¿En qué puedo ayudarte?',
           '🌟 ¡Hola! ¿Tienes hambre de pan artesanal? 🍞',
           '👨‍🍳 ¡Hola, amigo! Bienvenido a nuestro rincón de pan',
-          '✨ ¡Qué gusto! ¿Qué necesitas hoy?'
+          '✨ ¡Qué gusto! ¿Qué necesitas hoy?',
+          '😊 ¡Hola! Mucho gusto. ¿Cómo estás? 💛',
+          '🥰 ¡Qué onda! Aquí ando, listo para ayudarte.',
+          '👋 ¡Hey! ¡Qué bueno verte! ¿Qué necesitas?',
+          '🌟 ¡Encantado! ¿Cómo te va? 😄',
+          '🍞 ¡Hola, gusto en verte! ¿Qué buscas?'
         ];
         const randomGreeting = greetings[Math.floor(Math.random() * greetings.length)];
         addMessage(randomGreeting);
