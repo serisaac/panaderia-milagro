@@ -1,238 +1,269 @@
 ---
-// Chat Widget Simple para Panadería Milagro
+// Chat Widget Funcional - Sin errores TypeScript
 ---
 
-<button id="chat-btn" class="chat-btn">💬</button>
-
-<div id="chat-box" class="chat-box">
+<button id="chat-btn">💬</button>
+<div id="chat-box">
   <div class="chat-header">
     <h3>🥖 Panadería Milagro</h3>
-    <button id="close-chat" class="close-btn">&times;</button>
+    <button id="close-btn">&times;</button>
   </div>
-  <div class="chat-body">
-    <div class="msg bot">¡Hola! 🥖 ¿Qué deseas?</div>
-    <button onclick="showProducts()" class="btn">🛒 Ver Productos</button>
-    <button onclick="showTracking()" class="btn">📦 Rastrear Pedido</button>
-    <button onclick="showInfo()" class="btn">ℹ️ Información</button>
-    <div id="content"></div>
+  <div class="chat-body" id="chat-content">
+    <button class="menu-btn" data-action="products">🛒 Ver Productos</button>
+    <button class="menu-btn" data-action="tracking">📦 Rastrear Pedido</button>
+    <button class="menu-btn" data-action="info">ℹ️ Información</button>
   </div>
 </div>
 
-<style>
-  .chat-btn {
-    position: fixed;
-    bottom: 20px;
-    right: 20px;
-    width: 60px;
-    height: 60px;
-    border-radius: 50%;
-    background: #D4AF37;
-    border: none;
-    font-size: 28px;
-    cursor: pointer;
-    box-shadow: 0 4px 12px rgba(212, 175, 55, 0.3);
-    z-index: 9999;
-    transition: transform 0.2s;
+<style is:global>
+  #chat-btn {
+    position: fixed !important;
+    bottom: 20px !important;
+    right: 20px !important;
+    width: 60px !important;
+    height: 60px !important;
+    border-radius: 50% !important;
+    background: #D4AF37 !important;
+    border: none !important;
+    font-size: 28px !important;
+    cursor: pointer !important;
+    box-shadow: 0 4px 12px rgba(212, 175, 55, 0.3) !important;
+    z-index: 99999 !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
-  .chat-btn:hover {
-    transform: scale(1.1);
+  #chat-btn:hover {
+    transform: scale(1.1) !important;
   }
 
-  .chat-box {
-    position: fixed;
-    bottom: 90px;
-    right: 20px;
-    width: 350px;
-    height: 500px;
-    background: white;
-    border-radius: 12px;
-    box-shadow: 0 5px 40px rgba(0, 0, 0, 0.16);
-    display: none;
-    flex-direction: column;
-    z-index: 9999;
+  #chat-box {
+    position: fixed !important;
+    bottom: 90px !important;
+    right: 20px !important;
+    width: 320px !important;
+    height: 450px !important;
+    background: white !important;
+    border-radius: 12px !important;
+    box-shadow: 0 5px 40px rgba(0, 0, 0, 0.16) !important;
+    display: none !important;
+    flex-direction: column !important;
+    z-index: 99999 !important;
+    border: 1px solid #eee !important;
+    font-family: inherit !important;
   }
 
-  .chat-box.active {
-    display: flex;
+  #chat-box.active {
+    display: flex !important;
   }
 
   .chat-header {
-    background: #D4AF37;
-    color: white;
-    padding: 15px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-radius: 12px 12px 0 0;
+    background: #D4AF37 !important;
+    color: white !important;
+    padding: 12px 15px !important;
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    border-radius: 12px 12px 0 0 !important;
   }
 
   .chat-header h3 {
-    margin: 0;
-    font-size: 16px;
+    margin: 0 !important;
+    font-size: 15px !important;
   }
 
-  .close-btn {
-    background: none;
-    border: none;
-    color: white;
-    font-size: 28px;
-    cursor: pointer;
-    padding: 0;
+  #close-btn {
+    background: none !important;
+    border: none !important;
+    color: white !important;
+    font-size: 24px !important;
+    cursor: pointer !important;
+    padding: 0 !important;
   }
 
   .chat-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 15px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    flex: 1 !important;
+    overflow-y: auto !important;
+    padding: 12px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
   }
 
-  .msg {
-    padding: 10px;
-    background: #f0f0f0;
-    border-radius: 8px;
-    font-size: 13px;
+  .menu-btn, .action-btn {
+    padding: 10px !important;
+    background: white !important;
+    border: 1px solid #D4AF37 !important;
+    color: #333 !important;
+    border-radius: 6px !important;
+    cursor: pointer !important;
+    font-size: 12px !important;
+    text-align: left !important;
   }
 
-  .btn {
-    padding: 10px;
-    background: white;
-    border: 1px solid #ddd;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: background 0.2s;
+  .menu-btn:hover, .action-btn:hover {
+    background: #f5f5f5 !important;
   }
 
-  .btn:hover {
-    background: #f5f5f5;
+  .back-btn {
+    padding: 8px !important;
+    background: white !important;
+    border: 1px solid #ccc !important;
+    border-radius: 4px !important;
+    cursor: pointer !important;
+    font-size: 12px !important;
+    margin-bottom: 5px !important;
   }
 
-  .btn-primary {
-    background: #D4AF37;
-    color: white;
+  .product-item {
+    padding: 8px !important;
+    background: #f9f9f9 !important;
+    border: 1px solid #eee !important;
+    border-radius: 4px !important;
+    font-size: 11px !important;
   }
 
-  .btn-primary:hover {
-    background: #c9a227;
+  .product-price {
+    color: #D4AF37 !important;
+    font-weight: bold !important;
   }
 
-  input {
-    padding: 8px;
-    border: 1px solid #ddd;
-    border-radius: 6px;
-    font-size: 13px;
-    width: 100%;
-    box-sizing: border-box;
+  .chat-input {
+    padding: 8px !important;
+    border: 1px solid #ddd !important;
+    border-radius: 4px !important;
+    font-size: 12px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
   }
 
-  .back {
-    background: white;
-    border: 1px solid #ddd;
-  }
-
-  .grid {
-    display: grid;
-    gap: 8px;
-  }
-
-  .item {
-    padding: 10px;
-    background: #f5f5f5;
-    border-radius: 6px;
-    font-size: 12px;
+  .info-box {
+    padding: 10px !important;
+    background: #f0f0f0 !important;
+    border-radius: 4px !important;
+    font-size: 12px !important;
+    line-height: 1.5 !important;
   }
 
   @media (max-width: 480px) {
-    .chat-box {
-      width: calc(100vw - 20px);
-      height: calc(100vh - 100px);
+    #chat-box {
+      width: calc(100vw - 20px) !important;
+      height: calc(100vh - 90px) !important;
     }
   }
 </style>
 
-<script>
-  const chatBtn = document.getElementById('chat-btn');
-  const chatBox = document.getElementById('chat-box');
-  const closeBtn = document.getElementById('close-chat');
-  const content = document.getElementById('content');
+<script is:inline>
+  function initChatWidget() {
+    const chatBtn = document.getElementById('chat-btn');
+    const chatBox = document.getElementById('chat-box');
+    const closeBtn = document.getElementById('close-btn');
+    const content = document.getElementById('chat-content');
 
-  chatBtn.addEventListener('click', () => chatBox.classList.toggle('active'));
-  closeBtn.addEventListener('click', () => chatBox.classList.remove('active'));
+    if (!chatBtn || !chatBox || !closeBtn || !content) return;
 
-  window.showProducts = async () => {
-    try {
-      const res = await fetch('/api/telegram/products');
-      const data = await res.json();
-      if (data.success) {
-        let html = '<button onclick="resetChat()" class="btn back">&larr; Volver</button>';
-        html += '<div class="grid">';
-        data.products.forEach(p => {
-          html += `<div class="item"><strong>${p.name}</strong><br>$${p.price}</div>`;
-        });
-        html += '</div>';
-        content.innerHTML = html;
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
+    chatBtn.addEventListener('click', () => chatBox.classList.toggle('active'));
+    closeBtn.addEventListener('click', () => chatBox.classList.remove('active'));
 
-  window.showTracking = () => {
-    let html = '<button onclick="resetChat()" class="btn back">&larr; Volver</button>';
-    html += '<input type="text" id="phone-input" placeholder="Tu teléfono">';
-    html += '<button onclick="searchOrders()" class="btn btn-primary">Rastrear</button>';
-    html += '<div id="orders-result"></div>';
-    content.innerHTML = html;
-  };
+    // Delegated event listener para botones de menú
+    content.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.menu-btn, .action-btn, .back-btn');
+      if (!btn) return;
 
-  window.showInfo = () => {
-    let html = '<button onclick="resetChat()" class="btn back">&larr; Volver</button>';
-    html += '<div class="msg"><strong>📍 Ubicación:</strong><br>Calle Principal #123<br><br>';
-    html += '<strong>📞 Teléfono:</strong><br>+1 (555) 123-4567<br><br>';
-    html += '<strong>🕐 Horarios:</strong><br>';
-    html += 'Lun-Vie: 7:00 AM - 7:00 PM<br>';
-    html += 'Sábado: 8:00 AM - 6:00 PM<br>';
-    html += 'Domingo: 8:00 AM - 2:00 PM</div>';
-    content.innerHTML = html;
-  };
+      const action = btn.getAttribute('data-action');
+      
+      if (action === 'products') await showProducts();
+      else if (action === 'tracking') showTracking();
+      else if (action === 'info') showInfo();
+      else if (action === 'back') resetChat();
+    });
 
-  window.resetChat = () => {
-    content.innerHTML = '';
-  };
-
-  window.searchOrders = async () => {
-    const phone = document.getElementById('phone-input').value;
-    if (!phone) {
-      alert('Ingresa teléfono');
-      return;
-    }
-    try {
-      const res = await fetch('/api/telegram/track-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone })
-      });
-      const data = await res.json();
-      let html = '';
-      if (data.success) {
-        html = `<div class="msg"><strong>${data.customer.name}</strong><br>`;
-        if (data.orders.length === 0) {
-          html += 'Sin pedidos</div>';
-        } else {
-          data.orders.forEach(o => {
-            html += `📦 #${o.id.slice(0,8)} - ${o.status}<br>`;
+    async function showProducts() {
+      try {
+        const res = await fetch('/api/telegram/products');
+        const data = await res.json();
+        
+        if (data.success && data.products) {
+          let html = '<button class="back-btn" data-action="back">← Volver</button>';
+          data.products.forEach(p => {
+            html += `<div class="product-item"><strong>${p.name}</strong><br><span class="product-price">$${p.price}</span></div>`;
           });
-          html += '</div>';
+          content.innerHTML = html;
+        } else {
+          content.innerHTML = '<div style="color: red; padding: 10px;">Error cargando productos</div><button class="back-btn" data-action="back">← Volver</button>';
         }
-      } else {
-        html = `<div class="msg">❌ ${data.error}</div>`;
+      } catch (e) {
+        console.error(e);
+        content.innerHTML = '<div style="color: red; padding: 10px;">Error de conexión</div><button class="back-btn" data-action="back">← Volver</button>';
       }
-      document.getElementById('orders-result').innerHTML = html;
-    } catch (e) {
-      console.error(e);
     }
-  };
+
+    function showTracking() {
+      content.innerHTML = `
+        <button class="back-btn" data-action="back">← Volver</button>
+        <div style="padding: 8px; font-size: 12px;">Ingresa tu teléfono:</div>
+        <input type="text" class="chat-input" id="phone-input" placeholder="Tu teléfono" />
+        <button class="action-btn" id="search-btn" data-action="search">🔍 Buscar</button>
+        <div id="tracking-result"></div>
+      `;
+      
+      document.getElementById('search-btn').addEventListener('click', async () => {
+        const phone = document.getElementById('phone-input').value.trim();
+        if (!phone) {
+          alert('Ingresa un teléfono');
+          return;
+        }
+
+        try {
+          const res = await fetch('/api/telegram/track-order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone })
+          });
+          const data = await res.json();
+
+          let html = '';
+          if (data.success && data.orders && data.orders.length > 0) {
+            data.orders.forEach(order => {
+              html += `<div class="product-item"><strong>#${order.id.substring(0, 8)}</strong><br>Total: $${order.total_price}<br>Estado: ${order.status || 'Pendiente'}</div>`;
+            });
+          } else {
+            html = '<div style="color: orange; padding: 8px;">No hay pedidos</div>';
+          }
+
+          document.getElementById('tracking-result').innerHTML = html;
+        } catch (e) {
+          console.error(e);
+          document.getElementById('tracking-result').innerHTML = '<div style="color: red; padding: 8px;">Error en búsqueda</div>';
+        }
+      });
+    }
+
+    function showInfo() {
+      content.innerHTML = `
+        <button class="back-btn" data-action="back">← Volver</button>
+        <div class="info-box">
+          <strong>📍 Mazatlán, Sinaloa</strong><br>
+          <strong>📞 +52 XXX XXX XXXX</strong><br>
+          <strong>🕐 Lun-Dom: 7am-8pm</strong><br><br>
+          Pan hecho con ❤️ cada mañana 🥖
+        </div>
+      `;
+    }
+
+    function resetChat() {
+      content.innerHTML = `
+        <button class="menu-btn" data-action="products">🛒 Ver Productos</button>
+        <button class="menu-btn" data-action="tracking">📦 Rastrear Pedido</button>
+        <button class="menu-btn" data-action="info">ℹ️ Información</button>
+      `;
+    }
+  }
+
+  // Inicializar cuando el DOM esté listo
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initChatWidget);
+  } else {
+    initChatWidget();
+  }
 </script>
