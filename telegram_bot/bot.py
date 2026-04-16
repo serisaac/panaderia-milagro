@@ -96,10 +96,20 @@ async def search_products(update: Update, context: ContextTypes.DEFAULT_TYPE, se
         matching = [p for p in products if search_lower in p['name'].lower() or search_lower in p['description'].lower()]
         
         if not matching:
-            await update.message.reply_text(
-                f"😔 No encontré productos con '{search_term}'.\n\n"
-                "Prueba con otros términos o escribe /help"
-            )
+            # Si no hay coincidencias, mostrar TODOS los productos disponibles
+            msg = f"😔 No encontré '{search_term}' específicamente.\n\n"
+            msg += f"📦 Aquí están TODOS nuestros productos:\n\n"
+            keyboard = []
+            
+            for product in products:
+                msg += f"🥖 *{product['name']}*\n"
+                msg += f"   ${product['price']} - {product['description']}\n\n"
+                keyboard.append([InlineKeyboardButton(f"Agregar {product['name']}", callback_data=f"add_{product['id']}_{product['price']}")])
+            
+            keyboard.append([InlineKeyboardButton("❌ Cancelar", callback_data="cancel")])
+            reply_markup = InlineKeyboardMarkup(keyboard)
+            
+            await update.message.reply_text(msg, reply_markup=reply_markup, parse_mode='Markdown')
             return
         
         # Mostrar productos con botones
