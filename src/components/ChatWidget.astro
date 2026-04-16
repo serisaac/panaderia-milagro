@@ -1,0 +1,599 @@
+---
+// Componente Chat Widget para la página
+---
+
+<div id="chat-widget" class="chat-widget">
+  <!-- Botón flotante -->
+  <button id="chat-toggle" class="chat-toggle" title="Chat de soporte">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+    </svg>
+  </button>
+
+  <!-- Ventana del chat -->
+  <div id="chat-window" class="chat-window hidden">
+    <!-- Header -->
+    <div class="chat-header">
+      <h3>🥖 Panadería Milagro</h3>
+      <button id="chat-close" class="chat-close">&times;</button>
+    </div>
+
+    <!-- Contenido del chat -->
+    <div id="chat-content" class="chat-content">
+      <!-- Menú principal -->
+      <div id="chat-menu" class="chat-menu">
+        <div class="chat-message bot">
+          ¡Bienvenido a Panadería Milagro! 🥖
+          <br><br>
+          ¿Qué deseas hacer?
+        </div>
+        <div class="menu-buttons">
+          <button class="menu-btn" data-action="products">🛒 Ver Productos</button>
+          <button class="menu-btn" data-action="track">📦 Rastrear Pedido</button>
+          <button class="menu-btn" data-action="info">ℹ️ Información</button>
+        </div>
+      </div>
+
+      <!-- Productos -->
+      <div id="products-view" class="view hidden">
+        <button class="back-btn" data-back="menu">&larr; Volver</button>
+        <div id="categories-list"></div>
+      </div>
+
+      <!-- Rastreo -->
+      <div id="tracking-view" class="view hidden">
+        <button class="back-btn" data-back="menu">&larr; Volver</button>
+        <div class="form-group">
+          <input type="text" id="tracking-phone" placeholder="Tu teléfono" class="chat-input">
+          <button class="send-btn" id="track-btn">Rastrear</button>
+        </div>
+        <div id="tracking-result"></div>
+      </div>
+
+      <!-- Información -->
+      <div id="info-view" class="view hidden">
+        <button class="back-btn" data-back="menu">&larr; Volver</button>
+        <div class="chat-message bot">
+          <strong>🥖 Panadería Milagro</strong><br><br>
+          📍 <strong>Ubicación:</strong> Calle Principal #123<br>
+          📞 <strong>Teléfono:</strong> +1 (555) 123-4567<br><br>
+          🕐 <strong>Horarios:</strong><br>
+          Lun-Vie: 7:00 AM - 7:00 PM<br>
+          Sábado: 8:00 AM - 6:00 PM<br>
+          Domingo: 8:00 AM - 2:00 PM<br><br>
+          ✨ <em>Los mejores panes recién horneados todos los días.</em>
+        </div>
+      </div>
+
+      <!-- Carrito -->
+      <div id="cart-view" class="view hidden">
+        <button class="back-btn" data-back="products">&larr; Volver</button>
+        <div id="cart-items"></div>
+        <div class="cart-total" id="cart-total"></div>
+        <button class="send-btn" id="checkout-btn">✅ Confirmar Pedido</button>
+      </div>
+
+      <!-- Checkout -->
+      <div id="checkout-view" class="view hidden">
+        <button class="back-btn" data-back="cart">&larr; Volver</button>
+        <div class="form-group">
+          <input type="text" id="checkout-name" placeholder="Nombre completo" class="chat-input">
+          <input type="email" id="checkout-email" placeholder="Email" class="chat-input">
+          <input type="text" id="checkout-phone" placeholder="Teléfono" class="chat-input">
+          <button class="send-btn" id="submit-order-btn">Enviar Pedido</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .chat-widget {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    z-index: 9999;
+  }
+
+  .chat-toggle {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #D4AF37 0%, #C9A227 100%);
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(212, 175, 55, 0.3);
+    transition: transform 0.3s, box-shadow 0.3s;
+    color: white;
+  }
+
+  .chat-toggle:hover {
+    transform: scale(1.1);
+    box-shadow: 0 6px 16px rgba(212, 175, 55, 0.4);
+  }
+
+  .chat-toggle:active {
+    transform: scale(0.95);
+  }
+
+  .chat-window {
+    position: absolute;
+    bottom: 80px;
+    right: 0;
+    width: 380px;
+    height: 600px;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 5px 40px rgba(0, 0, 0, 0.16);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: opacity 0.3s, visibility 0.3s;
+  }
+
+  .chat-window.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .chat-header {
+    background: linear-gradient(135deg, #D4AF37 0%, #C9A227 100%);
+    color: white;
+    padding: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .chat-header h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .chat-close {
+    background: none;
+    border: none;
+    color: white;
+    font-size: 24px;
+    cursor: pointer;
+    padding: 0;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .chat-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .chat-menu, .view {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .view.hidden {
+    display: none;
+  }
+
+  .chat-message {
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.4;
+    word-wrap: break-word;
+  }
+
+  .chat-message.bot {
+    background: #f0f0f0;
+    color: #333;
+    align-self: flex-start;
+    max-width: 85%;
+  }
+
+  .chat-message.user {
+    background: #D4AF37;
+    color: white;
+    align-self: flex-end;
+    max-width: 85%;
+  }
+
+  .menu-buttons, .back-btn {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .menu-btn, .back-btn, .send-btn {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    transition: background 0.2s;
+  }
+
+  .menu-btn {
+    background: #f5f5f5;
+    color: #333;
+    border: 1px solid #ddd;
+  }
+
+  .menu-btn:hover {
+    background: #efefef;
+  }
+
+  .back-btn {
+    background: #f5f5f5;
+    color: #333;
+    border: 1px solid #ddd;
+    align-self: flex-start;
+  }
+
+  .back-btn:hover {
+    background: #efefef;
+  }
+
+  .send-btn {
+    background: #D4AF37;
+    color: white;
+    width: 100%;
+  }
+
+  .send-btn:hover {
+    background: #c9a227;
+  }
+
+  .chat-input {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 14px;
+    box-sizing: border-box;
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .cart-total {
+    padding: 12px;
+    background: #f5f5f5;
+    border-radius: 6px;
+    font-weight: 600;
+    text-align: center;
+    margin: 8px 0;
+  }
+
+  /* Categorías y productos */
+  .categories-grid, .products-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .category-item, .product-item {
+    padding: 10px;
+    background: #f5f5f5;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .category-item:hover, .product-item:hover {
+    background: #efefef;
+  }
+
+  .product-info {
+    font-size: 12px;
+    color: #666;
+    margin-top: 4px;
+  }
+
+  .product-price {
+    font-weight: 600;
+    color: #D4AF37;
+  }
+
+  /* Responsive */
+  @media (max-width: 480px) {
+    .chat-window {
+      width: calc(100vw - 20px);
+      height: calc(100vh - 100px);
+      bottom: 60px;
+      right: 10px;
+    }
+  }
+</style>
+
+<script>
+  // Estado del chat
+  const chatState = {
+    cart: [],
+    categories: [],
+    products: {},
+    currentCategory: null,
+  };
+
+  const elements = {
+    toggle: document.getElementById('chat-toggle'),
+    closeBtn: document.getElementById('chat-close'),
+    window: document.getElementById('chat-window'),
+    content: document.getElementById('chat-content'),
+    menu: document.getElementById('chat-menu'),
+    productsView: document.getElementById('products-view'),
+    trackingView: document.getElementById('tracking-view'),
+    infoView: document.getElementById('info-view'),
+    cartView: document.getElementById('cart-view'),
+    checkoutView: document.getElementById('checkout-view'),
+  };
+
+  // Funciones básicas
+  function toggleChat() {
+    elements.window.classList.toggle('hidden');
+  }
+
+  function showView(viewName) {
+    document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
+    elements.menu.classList.add('hidden');
+    elements[viewName]?.classList.remove('hidden');
+  }
+
+  function showMenu() {
+    document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
+    elements.menu.classList.remove('hidden');
+  }
+
+  // Cargar productos
+  async function loadProducts() {
+    try {
+      const response = await fetch('/api/telegram/products');
+      const data = await response.json();
+      
+      if (data.success) {
+        chatState.categories = data.categories;
+        chatState.products = {};
+        data.products.forEach(p => {
+          chatState.products[p.id] = p;
+        });
+        renderCategories();
+      }
+    } catch (error) {
+      console.error('Error loading products:', error);
+    }
+  }
+
+  function renderCategories() {
+    const html = `
+      <div class="categories-grid">
+        ${chatState.categories.map(cat => `
+          <div class="category-item" data-category-id="${cat.id}">
+            ${cat.name}
+          </div>
+        `).join('')}
+      </div>
+    `;
+    document.getElementById('categories-list').innerHTML = html;
+    
+    document.querySelectorAll('.category-item').forEach(item => {
+      item.addEventListener('click', (e) => {
+        const categoryId = e.target.dataset.categoryId;
+        renderProducts(categoryId);
+      });
+    });
+  }
+
+  function renderProducts(categoryId) {
+    const products = Object.values(chatState.products).filter(p => p.categoryId === categoryId);
+    const html = `
+      <button class="back-btn" data-back="categories">&larr; Categorías</button>
+      <div class="products-grid">
+        ${products.map(product => `
+          <div class="product-item" data-product-id="${product.id}">
+            <strong>${product.name}</strong>
+            <div class="product-info">${product.description}</div>
+            <div class="product-price">$${product.price}</div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    
+    document.getElementById('categories-list').innerHTML = html;
+    
+    document.querySelector('[data-back="categories"]').addEventListener('click', renderCategories);
+    
+    document.querySelectorAll('.product-item').forEach(item => {
+      item.addEventListener('click', (e) => {
+        const productId = e.currentTarget.dataset.productId;
+        addToCart(productId);
+      });
+    });
+  }
+
+  function addToCart(productId) {
+    const product = chatState.products[productId];
+    const existing = chatState.cart.find(item => item.id === productId);
+    
+    if (existing) {
+      existing.quantity++;
+    } else {
+      chatState.cart.push({
+        id: productId,
+        name: product.name,
+        price: product.price,
+        quantity: 1,
+      });
+    }
+    
+    renderCart();
+    showView('cartView');
+  }
+
+  function renderCart() {
+    let html = '<div class="products-grid">';
+    let total = 0;
+    
+    chatState.cart.forEach((item, index) => {
+      const subtotal = item.price * item.quantity;
+      total += subtotal;
+      html += `
+        <div style="padding: 10px; background: #f5f5f5; border-radius: 6px;">
+          <div><strong>${item.name}</strong></div>
+          <div style="font-size: 12px; color: #666;">
+            ${item.quantity} x $${item.price} = <strong>$${subtotal}</strong>
+          </div>
+          <button onclick="removeFromCart(${index})" style="margin-top: 4px; padding: 4px 8px; background: #ff6b6b; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px;">Eliminar</button>
+        </div>
+      `;
+    });
+    
+    html += '</div>';
+    document.getElementById('cart-items').innerHTML = html;
+    document.getElementById('cart-total').innerHTML = `<strong>Total: $${total.toFixed(2)}</strong>`;
+  }
+
+  function removeFromCart(index) {
+    chatState.cart.splice(index, 1);
+    renderCart();
+  }
+
+  // Rastreo de pedidos
+  document.getElementById('track-btn').addEventListener('click', async () => {
+    const phone = document.getElementById('tracking-phone').value;
+    if (!phone) {
+      alert('Ingresa tu teléfono');
+      return;
+    }
+    
+    try {
+      const response = await fetch('/api/telegram/track-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone }),
+      });
+      const data = await response.json();
+      
+      if (data.success) {
+        let html = `<div class="chat-message bot"><strong>${data.customer.name}</strong><br>`;
+        if (data.orders.length === 0) {
+          html += 'No hay pedidos registrados</div>';
+        } else {
+          data.orders.forEach(order => {
+            html += `<br>📦 Pedido #${order.id.slice(0, 8)}<br>`;
+            html += `Estado: <strong>${order.status}</strong><br>`;
+            html += `Total: $${order.total_price}<br>`;
+          });
+          html += '</div>';
+        }
+        document.getElementById('tracking-result').innerHTML = html;
+      } else {
+        document.getElementById('tracking-result').innerHTML = `<div class="chat-message bot">❌ ${data.error}</div>`;
+      }
+    } catch (error) {
+      console.error('Error:', error);
+    }
+  });
+
+  // Checkout
+  document.getElementById('checkout-btn').addEventListener('click', () => {
+    showView('checkoutView');
+  });
+
+  document.getElementById('submit-order-btn').addEventListener('click', async () => {
+    const name = document.getElementById('checkout-name').value;
+    const email = document.getElementById('checkout-email').value;
+    const phone = document.getElementById('checkout-phone').value;
+    
+    if (!name || !email || !phone) {
+      alert('Completa todos los campos');
+      return;
+    }
+    
+    try {
+      const response = await fetch('/api/telegram/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: name,
+          email,
+          phone,
+          items: chatState.cart.map(item => ({
+            productId: item.id,
+            quantity: item.quantity,
+          })),
+        }),
+      });
+      
+      const data = await response.json();
+      
+      if (data.success) {
+        document.getElementById('checkout-view').innerHTML = `
+          <div class="chat-message bot">
+            ✅ <strong>¡Pedido confirmado!</strong><br><br>
+            📋 Número: ${data.order.id}<br>
+            💵 Total: $${data.order.totalPrice}<br><br>
+            Pronto nos contactaremos. ¡Gracias! 🥖
+          </div>
+          <button class="send-btn" onclick="location.reload()" style="margin-top: 12px;">Comenzar de nuevo</button>
+        `;
+        chatState.cart = [];
+      } else {
+        alert('Error: ' + data.error);
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      alert('Error al procesar el pedido');
+    }
+  });
+
+  // Event listeners
+  elements.toggle.addEventListener('click', toggleChat);
+  elements.closeBtn.addEventListener('click', toggleChat);
+
+  document.querySelectorAll('.menu-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const action = e.target.dataset.action;
+      if (action === 'products') {
+        loadProducts();
+        showView('productsView');
+      } else if (action === 'track') {
+        showView('trackingView');
+      } else if (action === 'info') {
+        showView('infoView');
+      }
+    });
+  });
+
+  // Back buttons
+  document.addEventListener('click', (e) => {
+    if (e.target.classList.contains('back-btn')) {
+      const back = e.target.dataset.back;
+      if (back === 'menu') showMenu();
+      else if (back === 'products') {
+        loadProducts();
+        showView('productsView');
+      } else if (back === 'cart') showView('cartView');
+    }
+  });
+
+  // Cargar productos al inicio
+  loadProducts();
+</script>

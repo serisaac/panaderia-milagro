@@ -1,5 +1,6 @@
 ---
 // Layout base que sincroniza localStorage → cookies
+import ChatWidget from '../components/ChatWidget.astro';
 ---
 
 <!DOCTYPE html>
@@ -38,5 +39,6 @@
 </head>
 <body>
   <slot />
+  <ChatWidget />
 </body>
 </html>
