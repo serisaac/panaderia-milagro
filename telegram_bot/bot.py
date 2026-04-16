@@ -97,8 +97,7 @@ async def search_products(update: Update, context: ContextTypes.DEFAULT_TYPE, se
         
         if not matching:
             # Si no hay coincidencias, mostrar TODOS los productos disponibles
-            msg = f"😔 No encontré '{search_term}' específicamente.\n\n"
-            msg += f"📦 Aquí están TODOS nuestros productos:\n\n"
+            msg = f"✨ Aquí están TODOS nuestros productos disponibles:\n\n"
             keyboard = []
             
             for product in products:
