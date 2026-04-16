@@ -1,14 +1,14 @@
 import os
 import requests
+import re
 from datetime import datetime
 from dotenv import load_dotenv
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application,
     CommandHandler,
     MessageHandler,
     CallbackQueryHandler,
-    ConversationHandler,
     ContextTypes,
     filters,
 )
@@ -19,433 +19,321 @@ load_dotenv()
 TELEGRAM_BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
 API_BASE_URL = os.getenv('API_BASE_URL', 'http://localhost:4321')
 
-# Estados del conversador
-PHONE_INPUT, CATEGORY_SELECT, QUANTITY_INPUT, CONFIRM_ORDER = range(4)
+# Estados para guardar contexto del usuario
+USER_STATES = {}
 
 # ============================================================================
-# COMANDOS PRINCIPALES
+# INICIO Y AYUDA
 # ============================================================================
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Comando /start - Mostrar menú principal"""
-    keyboard = [
-        [KeyboardButton("🛒 Ver Productos")],
-        [KeyboardButton("📦 Rastrear Pedido")],
-        [KeyboardButton("ℹ️ Información")],
-    ]
-    reply_markup = ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+    """Comando /start - Bienvenida conversacional"""
+    user_id = update.effective_user.id
+    USER_STATES[user_id] = {'state': 'main', 'cart': []}
     
-    await update.message.reply_text(
-        "¡Bienvenido a 🥖 **Panadería Milagro**!\n\n"
-        "¿Qué deseas hacer hoy?",
-        reply_markup=reply_markup,
-        parse_mode='Markdown'
-    )
+    welcome_text = """
+🥖 ¡Bienvenido a Panadería Milagro!
 
-async def info(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Mostrar información de la panadería"""
-    info_text = """
-🥖 **Panadería Milagro**
+Soy tu asistente. Puedo ayudarte con:
+• 🛒 Ver productos y hacer pedidos
+• 📦 Rastrear tus pedidos
+• ❓ Responder tus preguntas
 
-📍 **Ubicación:** Calle Principal #123
-📞 **Teléfono:** +1 (555) 123-4567
-🕐 **Horarios:**
-   Lunes - Viernes: 7:00 AM - 7:00 PM
-   Sábado: 8:00 AM - 6:00 PM
-   Domingo: 8:00 AM - 2:00 PM
+Simplemente escribe lo que necesitas. Por ejemplo:
+- "Busco pan integral"
+- "¿Cuál es tu horario?"
+- "Quiero hacer un pedido"
 
-✨ Los mejores panes recién horneados todos los días.
+¿En qué puedo ayudarte? 😊
     """
-    await update.message.reply_text(info_text, parse_mode='Markdown')
+    await update.message.reply_text(welcome_text)
+
+async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Comando /help"""
+    help_text = """
+📋 **Cosas que puedo hacer:**
+
+1️⃣ **Buscar Productos**
+   "Busco pan integral"
+   "¿Tienes croissants?"
+   "Dame un pan dulce"
+
+2️⃣ **Información**
+   "¿Cuál es tu horario?"
+   "¿Dónde están?"
+   "¿Hacen entregas?"
+   "¿Qué pagan?"
+
+3️⃣ **Hacer Pedidos**
+   "Quiero hacer un pedido"
+   "¿Cuánto cuesta el pan?"
+
+4️⃣ **Rastrear Pedido**
+   "Quiero rastrear mi pedido"
+   "¿Dónde está mi orden?"
+
+Solo escribe naturalmente y me encargaré del resto 😊
+    """
+    await update.message.reply_text(help_text, parse_mode='Markdown')
 
 # ============================================================================
-# BÚSQUEDA Y DETECCIÓN DE INTENCIÓN
+# BÚSQUEDA Y RESPUESTAS
 # ============================================================================
 
-async def search_products_by_name(update: Update, context: ContextTypes.DEFAULT_TYPE, search_text: str):
-    """Buscar productos por nombre"""
+async def search_products(update: Update, context: ContextTypes.DEFAULT_TYPE, search_term: str):
+    """Buscar productos por término"""
     try:
         response = requests.get(f'{API_BASE_URL}/api/telegram/products')
         data = response.json()
         
         if not data.get('success'):
-            await update.message.reply_text("❌ Error al buscar productos")
+            await update.message.reply_text("❌ Error al buscar productos. Intenta más tarde.")
             return
         
         products = data.get('products', [])
-        search_lower = search_text.lower()
+        search_lower = search_term.lower()
         
-        # Filtrar productos que coincidan con la búsqueda
-        matching_products = [
-            p for p in products 
-            if search_lower in p['name'].lower() or search_lower in p['description'].lower()
-        ]
+        matching = [p for p in products if search_lower in p['name'].lower() or search_lower in p['description'].lower()]
         
-        if not matching_products:
+        if not matching:
             await update.message.reply_text(
-                f"❌ No encontramos productos con '{search_text}'\n\n"
-                "🛒 Prueba con: Ver Productos"
+                f"😔 No encontré productos con '{search_term}'.\n\n"
+                "Prueba con otros términos o escribe /help"
             )
             return
         
-        # Mostrar productos encontrados
-        product_text = f"🔍 **Resultados para '{search_text}':**\n\n"
+        # Mostrar productos con botones
+        msg = f"🔍 Encontré {len(matching)} producto(s) con '{search_term}':\n\n"
         keyboard = []
         
-        for i, product in enumerate(matching_products):
-            product_text += f"{i+1}. **{product['name']}** - ${product['price']}\n"
-            product_text += f"   {product['description']}\n\n"
-            keyboard.append([InlineKeyboardButton(f"Añadir {product['name']}", callback_data=f"prod_{product['id']}")])
+        for product in matching:
+            msg += f"🥖 *{product['name']}*\n"
+            msg += f"   ${product['price']} - {product['description']}\n\n"
+            keyboard.append([InlineKeyboardButton(f"Agregar al carrito", callback_data=f"add_{product['id']}_{product['price']}")])
         
         keyboard.append([InlineKeyboardButton("❌ Cancelar", callback_data="cancel")])
-        
         reply_markup = InlineKeyboardMarkup(keyboard)
-        await update.message.reply_text(product_text, reply_markup=reply_markup, parse_mode='Markdown')
         
-        # Guardar productos en contexto
-        context.user_data['products'] = {p['id']: p for p in data['products']}
+        await update.message.reply_text(msg, reply_markup=reply_markup, parse_mode='Markdown')
         
     except Exception as e:
         print(f"Error: {e}")
-        await update.message.reply_text("❌ Error al buscar productos")
+        await update.message.reply_text("❌ Error al buscar. Intenta más tarde.")
 
-async def handle_faq(update: Update, context: ContextTypes.DEFAULT_TYPE, question: str):
+async def faq_response(update: Update, context: ContextTypes.DEFAULT_TYPE, question: str):
     """Responder preguntas frecuentes"""
-    question_lower = question.lower()
+    q_lower = question.lower()
     
-    # FAQ Database
-    faq_responses = {
-        'horario': """
-🕐 **Nuestros Horarios:**
-   📅 Lunes - Viernes: 7:00 AM - 7:00 PM
-   📅 Sábado: 8:00 AM - 6:00 PM
-   📅 Domingo: 8:00 AM - 2:00 PM
-
-¿Necesitas algo más?
-        """,
-        'ubicación': """
-📍 **Nos encuentras en:**
-Calle Principal #123
-
-📞 Teléfono: +1 (555) 123-4567
-
-🗺️ Abierto en horarios especificados
-        """,
-        'entrega': """
-🚚 **Servicio de Entrega:**
-   ✅ Entregas disponibles en zona
-   ✅ Pedido mínimo: $15
-   ✅ Tiempo: 30-45 minutos
-
-📱 Realiza tu pedido en el menú
-        """,
-        'sin gluten': """
-🌾 **Productos sin Gluten:**
-   Contamos con opciones especiales
-   
-📞 Llama para confirmar disponibilidad:
-   +1 (555) 123-4567
-
-¿Quieres ver nuestros productos?
-        """,
-        'precio': """
-💵 **¿Cuál es el precio?**
-
-Nuestros precios varían según el producto.
-Ver en: 🛒 Ver Productos
-
-Todos nuestros panes son frescos y de calidad 🥖
-        """,
-        'pago': """
-💳 **Métodos de Pago:**
-   ✅ Efectivo en tienda
-   ✅ Transferencia bancaria
-   ✅ Tarjeta de crédito/débito
-
-📞 Confirma detalles de pago en checkout
-        """,
+    # Base de FAQs mejorada
+    faqs = {
+        'horario': "🕐 *Nuestro Horario:*\n"
+                  "📅 Lunes-Viernes: 7:00 AM - 7:00 PM\n"
+                  "📅 Sábado: 8:00 AM - 6:00 PM\n"
+                  "📅 Domingo: 8:00 AM - 2:00 PM",
+        
+        'ubicación': "📍 *Nos encuentras en:*\n"
+                    "Calle Principal #123\n\n"
+                    "📞 +1 (555) 123-4567\n"
+                    "¡Ven a visitarnos!",
+        
+        'entrega': "🚚 *Tenemos servicio de entrega:*\n"
+                  "✅ Entregas en zona\n"
+                  "✅ Pedido mínimo: $15\n"
+                  "✅ Tiempo: 30-45 minutos\n\n"
+                  "¿Quieres hacer un pedido?",
+        
+        'pago': "💳 *Métodos de Pago:*\n"
+               "✅ Efectivo en tienda\n"
+               "✅ Transferencia bancaria\n"
+               "✅ Tarjeta crédito/débito",
+        
+        'sin gluten': "🌾 *Productos sin Gluten:*\n"
+                     "Sí, contamos con opciones sin gluten.\n\n"
+                     "📞 Llama para confirmar disponibilidad:\n"
+                     "+1 (555) 123-4567",
+        
+        'precio': "💵 Nuestros precios varían según el producto.\n"
+                 "¿Quieres que busque algo específico? 😊",
     }
     
-    # Buscar coincidencias con keywords
-    response_found = False
-    for keyword, response in faq_responses.items():
-        if keyword in question_lower:
+    for keyword, response in faqs.items():
+        if keyword in q_lower:
             await update.message.reply_text(response, parse_mode='Markdown')
-            response_found = True
-            break
-    
-    return response_found
-
-async def detect_intent(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str):
-    """Detectar intención del usuario y responder"""
-    text_lower = text.lower()
-    
-    # Palabras clave para búsqueda de productos
-    search_keywords = ['busco', 'quiero', 'tienes', 'tienen', 'busca', 'dame', 'trae', 'dame un']
-    
-    # Palabras clave para preguntas
-    faq_keywords = ['horario', 'hora', 'ubica', 'ubicación', 'dónde', 'dirección', 
-                    'entrega', 'sin gluten', 'precio', 'costo', 'pago', 'teléfono']
-    
-    # Verificar si es una pregunta FAQ
-    for keyword in faq_keywords:
-        if keyword in text_lower:
-            if await handle_faq(update, context, text_lower):
-                return True
-    
-    # Verificar si es una búsqueda de producto
-    for keyword in search_keywords:
-        if keyword in text_lower:
-            # Extraer término de búsqueda
-            search_term = text.replace(keyword, '').strip()
-            if search_term and len(search_term) > 2:
-                await search_products_by_name(update, context, search_term)
-                return True
+            return True
     
     return False
 
 # ============================================================================
-# FLUJO DE PRODUCTOS Y PEDIDOS
+# PROCESAMIENTO DE MENSAJES
 # ============================================================================
 
-async def handle_menu_selection(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Maneja las selecciones del menú principal o detecta intención del usuario"""
-    text = update.message.text
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Procesar mensaje del usuario"""
+    user_id = update.effective_user.id
+    message = update.message.text
     
-    # Primero verificar si es una opción del menú
-    if text == "🛒 Ver Productos":
-        await show_categories(update, context)
-    elif text == "📦 Rastrear Pedido":
-        await start_tracking(update, context)
-    elif text == "ℹ️ Información":
-        await info(update, context)
-    else:
-        # Si no es opción del menú, intentar detectar intención
-        intent_found = await detect_intent(update, context, text)
-        
-        if not intent_found:
-            # Si no se detectó intención, mostrar ayuda
+    # Inicializar estado si no existe
+    if user_id not in USER_STATES:
+        USER_STATES[user_id] = {'state': 'main', 'cart': []}
+    
+    user_state = USER_STATES[user_id]
+    message_lower = message.lower()
+    
+    # ===== ESTADO: Esperando cantidad de producto =====
+    if user_state.get('state') == 'waiting_quantity':
+        try:
+            quantity = int(message)
+            if quantity <= 0 or quantity > 50:
+                await update.message.reply_text("❌ Cantidad debe ser entre 1-50. Intenta de nuevo:")
+                return
+            
+            product = user_state.get('current_product', {})
+            if 'cart' not in user_state:
+                user_state['cart'] = []
+            
+            user_state['cart'].append({
+                'id': product['id'],
+                'name': product['name'],
+                'price': product['price'],
+                'quantity': quantity,
+            })
+            
             await update.message.reply_text(
-                "👋 No entiendo muy bien...\n\n"
-                "Puedo ayudarte con:\n"
-                "• 🛒 Ver Productos\n"
-                "• 📦 Rastrear Pedido\n"
-                "• ℹ️ Información\n\n"
-                "O simplemente escriba lo que busca:\n"
-                "Ej: 'Busco pan integral' o '¿Cuál es tu horario?'",
+                f"✅ Agregué {quantity}x {product['name']} a tu carrito.\n\n"
+                f"💵 Subtotal: ${product['price'] * quantity}\n\n"
+                "¿Deseas agregar algo más o continuar con el pedido?",
                 parse_mode='Markdown'
             )
-
-async def show_categories(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Mostrar categorías de productos"""
-    try:
-        response = requests.get(f'{API_BASE_URL}/api/telegram/products')
-        data = response.json()
-        
-        if not data.get('success'):
-            await update.message.reply_text("❌ Error al obtener categorías")
-            return
-        
-        categories = data.get('categories', [])
-        
-        if not categories:
-            await update.message.reply_text("No hay categorías disponibles")
-            return
-        
-        keyboard = [
-            [InlineKeyboardButton(cat['name'], callback_data=f"cat_{cat['id']}")]
-            for cat in categories
-        ]
-        keyboard.append([InlineKeyboardButton("❌ Cancelar", callback_data="cancel")])
-        
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        await update.message.reply_text(
-            "📂 Selecciona una categoría:",
-            reply_markup=reply_markup
-        )
-    except Exception as e:
-        print(f"Error: {e}")
-        await update.message.reply_text("❌ Error al cargar categorías")
-
-async def category_selected(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Mostrar productos de una categoría"""
-    query = update.callback_query
-    await query.answer()
-    
-    category_id = query.data.replace('cat_', '')
-    
-    try:
-        response = requests.get(f'{API_BASE_URL}/api/telegram/products')
-        data = response.json()
-        
-        if not data.get('success'):
-            await query.edit_message_text("❌ Error al obtener productos")
-            return
-        
-        products = [p for p in data['products'] if p['categoryId'] == category_id]
-        
-        if not products:
-            await query.edit_message_text("❌ No hay productos en esta categoría")
-            return
-        
-        # Mostrar productos
-        product_text = "🥖 **Productos disponibles:**\n\n"
-        keyboard = []
-        
-        for i, product in enumerate(products):
-            product_text += f"{i+1}. **{product['name']}** - ${product['price']}\n"
-            product_text += f"   {product['description']}\n\n"
-            keyboard.append([InlineKeyboardButton(f"Añadir {product['name']}", callback_data=f"prod_{product['id']}")])
-        
-        keyboard.append([InlineKeyboardButton("❌ Cancelar", callback_data="cancel")])
-        
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        await query.edit_message_text(product_text, reply_markup=reply_markup, parse_mode='Markdown')
-        
-        # Guardar productos en contexto
-        context.user_data['products'] = {p['id']: p for p in data['products']}
-        
-    except Exception as e:
-        print(f"Error: {e}")
-        await query.edit_message_text("❌ Error al cargar productos")
-
-async def product_selected(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Producto seleccionado - pedir cantidad"""
-    query = update.callback_query
-    await query.answer()
-    
-    product_id = query.data.replace('prod_', '')
-    context.user_data['current_product_id'] = product_id
-    
-    # Obtener nombre del producto
-    products = context.user_data.get('products', {})
-    product = products.get(product_id, {})
-    
-    await query.edit_message_text(
-        f"🛒 **{product.get('name', 'Producto')}**\n\n"
-        f"💵 Precio: ${product.get('price', 'N/A')}\n\n"
-        "¿Cuántas unidades deseas? (escribe un número)"
-    )
-    
-    return QUANTITY_INPUT
-
-async def quantity_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Recibir cantidad de producto"""
-    try:
-        quantity = int(update.message.text)
-        
-        if quantity <= 0:
-            await update.message.reply_text("❌ La cantidad debe ser mayor a 0")
-            return QUANTITY_INPUT
-        
-        if quantity > 50:
-            await update.message.reply_text("❌ Cantidad máxima: 50 unidades")
-            return QUANTITY_INPUT
-        
-        product_id = context.user_data.get('current_product_id')
-        products = context.user_data.get('products', {})
-        product = products.get(product_id, {})
-        
-        # Agregar al carrito
-        if 'cart' not in context.user_data:
-            context.user_data['cart'] = []
-        
-        context.user_data['cart'].append({
-            'id': product_id,
-            'name': product.get('name'),
-            'price': product.get('price'),
-            'quantity': quantity,
-            'subtotal': product.get('price', 0) * quantity
-        })
-        
-        # Mostrar carrito actualizado
-        await show_cart(update, context)
-        
-        return ConversationHandler.END
-        
-    except ValueError:
-        await update.message.reply_text("❌ Por favor, ingresa un número válido")
-        return QUANTITY_INPUT
-
-async def show_cart(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Mostrar carrito actual"""
-    cart = context.user_data.get('cart', [])
-    
-    if not cart:
-        await update.message.reply_text("🛒 Tu carrito está vacío")
+            user_state['state'] = 'main'
+            
+        except ValueError:
+            await update.message.reply_text("❌ Por favor, envía un número válido (1-50):")
         return
     
-    cart_text = "🛒 **Tu Carrito:**\n\n"
+    # ===== ESTADO: Esperando nombre para pedido =====
+    if user_state.get('state') == 'waiting_name':
+        user_state['customer_name'] = message
+        await update.message.reply_text("📧 Ahora tu **email**:")
+        user_state['state'] = 'waiting_email'
+        return
+    
+    # ===== ESTADO: Esperando email =====
+    if user_state.get('state') == 'waiting_email':
+        user_state['customer_email'] = message
+        await update.message.reply_text("📞 Y tu **teléfono**:")
+        user_state['state'] = 'waiting_phone'
+        return
+    
+    # ===== ESTADO: Esperando teléfono =====
+    if user_state.get('state') == 'waiting_phone':
+        await process_order(update, context, user_state, message)
+        return
+    
+    # ===== ESTADO: Principal - Procesar intención del usuario =====
+    
+    # Saludo
+    if any(word in message_lower for word in ['hola', 'hi', 'hey', 'buenos días', 'buenas noches']):
+        await update.message.reply_text(
+            f"👋 ¡Hola {update.effective_user.first_name}! ¿En qué puedo ayudarte? 😊"
+        )
+        return
+    
+    # Búsqueda de productos
+    search_keywords = ['busco', 'quiero', 'tienes', 'tienen', 'dame', 'trae', 'busca']
+    if any(keyword in message_lower for keyword in search_keywords):
+        search_term = message
+        for keyword in search_keywords:
+            if keyword in message_lower:
+                search_term = message.replace(keyword, '').strip()
+                break
+        
+        if len(search_term) > 2:
+            await search_products(update, context, search_term)
+            return
+    
+    # Preguntas frecuentes
+    faq_keywords = ['horario', 'hora', 'ubica', 'ubicación', 'dónde', 'dirección', 
+                    'entrega', 'sin gluten', 'precio', 'pago', 'teléfono', 'costo']
+    if any(keyword in message_lower for keyword in faq_keywords):
+        if await faq_response(update, context, message_lower):
+            return
+    
+    # Ver carrito
+    if 'carrito' in message_lower or 'mis items' in message_lower:
+        await show_cart_message(update, user_state)
+        return
+    
+    # Hacer pedido / Confirmar pedido
+    if any(word in message_lower for word in ['pedido', 'compra', 'confirmar', 'checkout']):
+        cart = user_state.get('cart', [])
+        if not cart:
+            await update.message.reply_text(
+                "🛒 Tu carrito está vacío.\n\n"
+                "¿Qué producto buscas? Escribe algo como:\n"
+                "'Busco pan integral' o 'Quiero croissants'"
+            )
+            return
+        
+        # Mostrar carrito y pedir nombre
+        await show_cart_message(update, user_state)
+        await update.message.reply_text(
+            "\n✅ Para procesar tu pedido, necesito tus datos.\n\n"
+            "¿Cuál es tu **nombre completo**?"
+        )
+        user_state['state'] = 'waiting_name'
+        return
+    
+    # Rastrear pedido
+    if any(word in message_lower for word in ['rastrear', 'dónde está', 'mi pedido', 'seguimiento']):
+        await update.message.reply_text("📞 Por favor, comparte tu **teléfono** para rastrear tu pedido:")
+        user_state['state'] = 'waiting_tracking_phone'
+        return
+    
+    # Si está esperando teléfono para rastrear
+    if user_state.get('state') == 'waiting_tracking_phone':
+        await track_order(update, context, message)
+        user_state['state'] = 'main'
+        return
+    
+    # No entendió
+    await update.message.reply_text(
+        "😅 No entendí bien...\n\n"
+        "Prueba escribiendo algo como:\n"
+        "• 'Busco pan integral'\n"
+        "• '¿Cuál es tu horario?'\n"
+        "• 'Quiero hacer un pedido'\n\n"
+        "O usa /help para más opciones"
+    )
+
+async def show_cart_message(update: Update, user_state: dict):
+    """Mostrar carrito actual"""
+    cart = user_state.get('cart', [])
+    
+    if not cart:
+        await update.message.reply_text("🛒 Tu carrito está vacío.")
+        return
+    
+    msg = "🛒 *Tu Carrito:*\n\n"
     total = 0
     
     for i, item in enumerate(cart):
-        cart_text += f"{i+1}. {item['name']}\n"
-        cart_text += f"   Cantidad: {item['quantity']} x ${item['price']} = ${item['subtotal']}\n\n"
-        total += item['subtotal']
+        subtotal = item['price'] * item['quantity']
+        msg += f"{i+1}. {item['name']}\n"
+        msg += f"   {item['quantity']}x ${item['price']} = *${subtotal}*\n"
+        total += subtotal
     
-    cart_text += f"**Total: ${total:.2f}**\n\n"
-    
-    keyboard = [
-        [InlineKeyboardButton("✅ Confirmar Pedido", callback_data="confirm_order")],
-        [InlineKeyboardButton("➕ Agregar Más", callback_data="add_more")],
-        [InlineKeyboardButton("🗑️ Vaciar Carrito", callback_data="clear_cart")],
-    ]
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    
-    await update.message.reply_text(cart_text, reply_markup=reply_markup, parse_mode='Markdown')
+    msg += f"\n💰 *Total: ${total}*"
+    await update.message.reply_text(msg, parse_mode='Markdown')
 
-async def confirm_order_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Iniciar proceso de confirmación"""
-    query = update.callback_query
-    await query.answer()
-    
-    cart = context.user_data.get('cart', [])
-    if not cart:
-        await query.edit_message_text("❌ Tu carrito está vacío")
-        return ConversationHandler.END
-    
-    await query.edit_message_text(
-        "📞 Para confirmar tu pedido, por favor proporciona tu:\n\n"
-        "**Nombre completo:**"
-    )
-    
-    return 'NAME_INPUT'
-
-async def name_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Recibir nombre del cliente"""
-    full_name = update.message.text
-    context.user_data['full_name'] = full_name
-    
-    await update.message.reply_text("📧 Ahora tu **email**:")
-    return 'EMAIL_INPUT'
-
-async def email_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Recibir email del cliente"""
-    email = update.message.text
-    context.user_data['email'] = email
-    
-    await update.message.reply_text("📞 Tu **teléfono**:")
-    return 'FINAL_CONFIRM'
-
-async def final_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Recibir teléfono y confirmar pedido"""
-    phone = update.message.text
-    context.user_data['phone'] = phone
-    
-    cart = context.user_data.get('cart', [])
-    full_name = context.user_data.get('full_name')
-    email = context.user_data.get('email')
-    
-    # Preparar datos para la API
-    items = [
-        {
-            'productId': item['id'],
-            'quantity': item['quantity']
-        }
-        for item in cart
-    ]
-    
+async def process_order(update: Update, context: ContextTypes.DEFAULT_TYPE, user_state: dict, phone: str):
+    """Procesar pedido final"""
     try:
+        cart = user_state.get('cart', [])
+        full_name = user_state.get('customer_name')
+        email = user_state.get('customer_email')
+        
+        items = [{'productId': item['id'], 'quantity': item['quantity']} for item in cart]
+        
         response = requests.post(
             f'{API_BASE_URL}/api/telegram/create-order',
             json={
@@ -453,56 +341,39 @@ async def final_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 'email': email,
                 'fullName': full_name,
                 'items': items,
-                'notes': f'Pedido realizado desde Telegram Bot'
+                'notes': 'Pedido desde Telegram Chat'
             }
         )
         
         data = response.json()
         
         if data.get('success'):
-            order_id = data['order']['id']
-            total = data['order']['totalPrice']
-            
-            success_text = f"""
-✅ **¡Pedido confirmado!**
+            order = data['order']
+            msg = f"""
+✅ *¡Pedido Confirmado!*
 
-📋 **Número de pedido:** {order_id}
-💵 **Total:** ${total:.2f}
-📍 **Cliente:** {full_name}
-📞 **Contacto:** {phone}
+📋 Número: #{order['id'][:8]}
+💰 Total: ${order['totalPrice']}
+👤 Cliente: {full_name}
+📞 Contacto: {phone}
 
-Pronto nos pondremos en contacto para confirmar los detalles de entrega.
-
+Pronto nos pondremos en contacto para confirmar entrega.
 ¡Gracias por tu compra! 🥖
             """
-            await update.message.reply_text(success_text, parse_mode='Markdown')
-            
-            # Limpiar carrito
-            context.user_data['cart'] = []
+            await update.message.reply_text(msg, parse_mode='Markdown')
+            user_state['cart'] = []
+            user_state['state'] = 'main'
         else:
             await update.message.reply_text(f"❌ Error: {data.get('error', 'Error desconocido')}")
     
     except Exception as e:
         print(f"Error: {e}")
-        await update.message.reply_text("❌ Error al procesar el pedido")
+        await update.message.reply_text("❌ Error al procesar el pedido.")
     
-    return ConversationHandler.END
+    user_state['state'] = 'main'
 
-# ============================================================================
-# RASTREO DE PEDIDOS
-# ============================================================================
-
-async def start_tracking(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Iniciar rastreo de pedido"""
-    await update.message.reply_text(
-        "📞 Para rastrear tu pedido, ingresa tu **número de teléfono**:"
-    )
-    return 'TRACKING_PHONE_INPUT'
-
-async def tracking_phone_input(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Recibir teléfono para rastreo"""
-    phone = update.message.text
-    
+async def track_order(update: Update, context: ContextTypes.DEFAULT_TYPE, phone: str):
+    """Rastrear pedido del usuario"""
     try:
         response = requests.post(
             f'{API_BASE_URL}/api/telegram/track-order',
@@ -512,16 +383,16 @@ async def tracking_phone_input(update: Update, context: ContextTypes.DEFAULT_TYP
         data = response.json()
         
         if not data.get('success'):
-            await update.message.reply_text(f"❌ {data.get('error', 'No se encontró la cuenta')}")
-            return ConversationHandler.END
+            await update.message.reply_text(f"❌ {data.get('error', 'No encontré pedidos con este teléfono')}")
+            return
         
         customer = data['customer']
         orders = data['orders']
         
-        tracking_text = f"👤 **{customer['name']}**\n\n"
+        msg = f"👤 *{customer['name']}*\n\n"
         
         if not orders:
-            tracking_text += "No hay pedidos registrados"
+            msg += "No hay pedidos registrados en tu cuenta."
         else:
             for order in orders:
                 status_emoji = {
@@ -532,21 +403,19 @@ async def tracking_phone_input(update: Update, context: ContextTypes.DEFAULT_TYP
                     'cancelado': '❌'
                 }.get(order['status'], '❓')
                 
-                tracking_text += f"{status_emoji} **Pedido #{order['id'][:8]}**\n"
-                tracking_text += f"Estado: {order['status']}\n"
-                tracking_text += f"Total: ${order['total_price']}\n"
-                tracking_text += f"Fecha: {order['created_at'][:10]}\n\n"
+                msg += f"{status_emoji} *#{order['id'][:8]}*\n"
+                msg += f"Estado: {order['status']}\n"
+                msg += f"Total: ${order['total_price']}\n"
+                msg += f"Fecha: {order['created_at'][:10]}\n\n"
         
-        await update.message.reply_text(tracking_text, parse_mode='Markdown')
+        await update.message.reply_text(msg, parse_mode='Markdown')
         
     except Exception as e:
         print(f"Error: {e}")
-        await update.message.reply_text("❌ Error al rastrear pedido")
-    
-    return ConversationHandler.END
+        await update.message.reply_text("❌ Error al rastrear pedido.")
 
 # ============================================================================
-# CALLBACKS
+# BOTONES INLINE
 # ============================================================================
 
 async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -554,78 +423,61 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     
-    data = query.data
+    user_id = query.from_user.id
+    if user_id not in USER_STATES:
+        USER_STATES[user_id] = {'state': 'main', 'cart': []}
     
-    if data == "cancel":
+    user_state = USER_STATES[user_id]
+    
+    if query.data == "cancel":
         await query.edit_message_text("❌ Cancelado")
-    elif data == "cat_":
-        await show_categories(update, context)
-    elif data.startswith("cat_"):
-        await category_selected(update, context)
-    elif data.startswith("prod_"):
-        return await product_selected(update, context)
-    elif data == "add_more":
-        await show_categories(update, context)
-    elif data == "clear_cart":
-        context.user_data['cart'] = []
-        await query.edit_message_text("🗑️ Carrito vaciado")
-    elif data == "confirm_order":
-        return await confirm_order_start(update, context)
+    
+    elif query.data.startswith("add_"):
+        parts = query.data.replace("add_", "").split("_")
+        product_id = parts[0]
+        price = float(parts[1])
+        
+        # Buscar producto
+        try:
+            response = requests.get(f'{API_BASE_URL}/api/telegram/products')
+            products = response.json().get('products', [])
+            product = next((p for p in products if p['id'] == product_id), None)
+            
+            if product:
+                user_state['current_product'] = product
+                await query.edit_message_text(f"¿Cuántas unidades de *{product['name']}* deseas? (1-50)")
+                user_state['state'] = 'waiting_quantity'
+        except:
+            pass
+
+# ============================================================================
+# ERROR HANDLER
+# ============================================================================
 
 async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Manejar errores"""
     print(f"Error: {context.error}")
 
 # ============================================================================
-# CONFIGURACIÓN DEL BOT
+# MAIN
 # ============================================================================
-
 def main():
-    """Iniciar el bot"""
+    """Iniciar el bot conversacional"""
     if not TELEGRAM_BOT_TOKEN:
-        print("❌ Error: TELEGRAM_BOT_TOKEN no está configurado")
+        print("❌ Error: TELEGRAM_BOT_TOKEN no configurado")
         return
     
-    # Crear aplicación
     app = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
     
-    # Conversador para hacer pedidos
-    order_conv_handler = ConversationHandler(
-        entry_points=[
-            MessageHandler(filters.Regex("^🛒"), show_categories),
-            CallbackQueryHandler(category_selected, pattern=r'^cat_'),
-            CallbackQueryHandler(product_selected, pattern=r'^prod_'),
-        ],
-        states={
-            QUANTITY_INPUT: [MessageHandler(filters.TEXT & ~filters.COMMAND, quantity_input)],
-            'NAME_INPUT': [MessageHandler(filters.TEXT & ~filters.COMMAND, name_input)],
-            'EMAIL_INPUT': [MessageHandler(filters.TEXT & ~filters.COMMAND, email_input)],
-            'FINAL_CONFIRM': [MessageHandler(filters.TEXT & ~filters.COMMAND, final_confirm)],
-        },
-        fallbacks=[CommandHandler('start', start)],
-    )
-    
-    # Conversador para rastrear pedidos
-    tracking_conv_handler = ConversationHandler(
-        entry_points=[
-            MessageHandler(filters.Regex("^📦"), start_tracking),
-        ],
-        states={
-            'TRACKING_PHONE_INPUT': [MessageHandler(filters.TEXT & ~filters.COMMAND, tracking_phone_input)],
-        },
-        fallbacks=[CommandHandler('start', start)],
-    )
-    
-    # Agregar handlers
+    # Handlers
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(MessageHandler(filters.Regex("^ℹ️"), info))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_menu_selection))
-    app.add_handler(order_conv_handler)
-    app.add_handler(tracking_conv_handler)
+    app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
     app.add_handler(CallbackQueryHandler(button_callback))
     app.add_error_handler(error_handler)
     
-    print("🤖 Bot iniciado...")
+    print("🤖 Bot iniciado en modo conversacional...")
+    print(f"📱 Busca @panaderiaMilagroBot en Telegram")
     app.run_polling()
 
 if __name__ == '__main__':
