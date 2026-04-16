@@ -238,8 +238,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
     
-    # Búsqueda de productos
-    search_keywords = ['busco', 'quiero', 'tienes', 'tienen', 'dame', 'trae', 'busca']
+    # Búsqueda de productos (palabras clave mejoradas)
+    search_keywords = ['busco', 'quiero', 'tienes', 'tienen', 'dame', 'trae', 'busca', 'cuanto cuesta', 'cuánto cuesta', 'precio de', 'costo de', 'costo', 'precio']
     if any(keyword in message_lower for keyword in search_keywords):
         search_term = message
         for keyword in search_keywords:
@@ -253,7 +253,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     # Preguntas frecuentes
     faq_keywords = ['horario', 'hora', 'ubica', 'ubicación', 'dónde', 'dirección', 
-                    'entrega', 'sin gluten', 'precio', 'pago', 'teléfono', 'costo']
+                    'entrega', 'sin gluten', 'pago', 'teléfono']
     if any(keyword in message_lower for keyword in faq_keywords):
         if await faq_response(update, context, message_lower):
             return
@@ -264,13 +264,15 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     # Hacer pedido / Confirmar pedido
-    if any(word in message_lower for word in ['pedido', 'compra', 'confirmar', 'checkout']):
+    if any(word in message_lower for word in ['pedido', 'compra', 'confirmar', 'checkout', 'procesar', 'finalizar']):
         cart = user_state.get('cart', [])
         if not cart:
             await update.message.reply_text(
                 "🛒 Tu carrito está vacío.\n\n"
-                "¿Qué producto buscas? Escribe algo como:\n"
-                "'Busco pan integral' o 'Quiero croissants'"
+                "¿Qué producto buscas? Prueba escribiendo:\n"
+                "• 'Busco pan integral'\n"
+                "• '¿Cuanto cuesta el pan?'\n"
+                "• 'Quiero croissants'"
             )
             return
         
@@ -284,7 +286,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     
     # Rastrear pedido
-    if any(word in message_lower for word in ['rastrear', 'dónde está', 'mi pedido', 'seguimiento']):
+    if any(word in message_lower for word in ['rastrear', 'dónde está', 'mi pedido', 'seguimiento', 'estado del pedido']):
         await update.message.reply_text("📞 Por favor, comparte tu **teléfono** para rastrear tu pedido:")
         user_state['state'] = 'waiting_tracking_phone'
         return
