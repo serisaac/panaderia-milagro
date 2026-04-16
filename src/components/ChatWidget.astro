@@ -10,7 +10,12 @@
   </div>
   <div class="chat-body" id="chat-content">
     <div class="bot-message">
-      👋 ¡Hola! Soy el asistente de Panadería Milagro. ¿En qué puedo ayudarte?
+      👋 ¡Hola! Soy el asistente de Panadería Milagro 🥖<br><br>
+      <strong>¿Qué necesitas?</strong><br>
+      🛒 Hacer una compra<br>
+      📦 Rastrear pedido<br>
+      📍 Info de ubicación<br>
+      💬 Escribe "ayuda" para ver todas las opciones
     </div>
   </div>
   <div class="chat-input-area">
@@ -291,23 +296,28 @@
 
       // ===== ESTADO: Esperando número de producto =====
       if (conversationState === 'waitingForProductNumber') {
-        const num = parseInt(trimmed);
-        if (!isNaN(num) && num > 0 && num <= allProducts.length) {
-          const product = allProducts[num - 1];
-          const existing = userCart.find(p => p.name === product.name);
-          if (existing) {
-            existing.qty += 1;
-          } else {
-            userCart.push({ ...product, qty: 1 });
+        // Soportar formatos: "1", "1x2" (1 producto x2 cantidad), "1 x 3"
+        const match = trimmed.match(/^(\d+)(?:\s*x\s*(\d+))?$/i);
+        if (match) {
+          const productNum = parseInt(match[1]);
+          const qty = match[2] ? parseInt(match[2]) : 1;
+          
+          if (productNum > 0 && productNum <= allProducts.length && qty > 0) {
+            const product = allProducts[productNum - 1];
+            const existing = userCart.find(p => p.name === product.name);
+            if (existing) {
+              existing.qty += qty;
+            } else {
+              userCart.push({ ...product, qty: qty });
+            }
+            addMessage(`✅ Agregado: ${product.name} x${qty} ($${product.price * qty})\n\n🛒 Carrito: ${userCart.length} tipo(s), ${userCart.reduce((s, i) => s + i.qty, 0)} producto(s) total`);
+            addMessage('¿Quieres agregar algo más?\n• "Busco..." - Más productos\n• "Ver carrito" - Ver total\n• "Confirmar" - Hacer pedido');
+            conversationState = null;
+            return;
           }
-          addMessage(`✅ Agregado: ${product.name} x1 ($${product.price})\n\n🛒 Carrito: ${userCart.length} producto(s)`);
-          addMessage('¿Quieres agregar algo más? Escribe "busco..." o "ver carrito"');
-          conversationState = null;
-          return;
-        } else {
-          addMessage('❌ Número inválido. Por favor escribe un número del 1 al ' + allProducts.length);
-          return;
         }
+        addMessage(`❌ Número inválido. Por favor escribe un número del 1 al ${allProducts.length}\n(Ej: "1" o "1x2" para 2 unidades)`);
+        return;
       }
 
       // ===== ESTADO: Esperando teléfono para rastreo =====
@@ -343,6 +353,12 @@
       }
 
       // ===== MENSAJES NORMALES =====
+
+      // Comando Ayuda
+      if (['ayuda', 'help', 'menú', 'menu', 'opciones', '?'].some(w => lower.includes(w))) {
+        addMessage('📋 Aquí está lo que puedo hacer:\n\n🛒 COMPRAS:\n• "Busco croissants" - Ver productos\n• "Ver carrito" - Ver lo que llevas\n• "Confirmar" - Hacer un pedido\n\n📦 RASTREO:\n• "Rastrear mi pedido" - Buscar tu pedido\n\n💬 INFORMACIÓN:\n• "Horario" - Nuestros horarios\n• "Ubicación" - Dónde estamos\n• "Entrega" - Info de entrega\n• "Pago" - Métodos de pago\n\n¿Qué necesitas? 😊');
+        return;
+      }
 
       // Despedidas
       if (['adiós', 'adios', 'chao', 'ciao', 'hasta luego', 'hasta la vista', 'nos vemos', 'bye'].some(w => lower.includes(w))) {
@@ -447,10 +463,18 @@
       }
 
       // Default
-      addMessage('😅 No entendí bien. Prueba:\n• "Busco croissants"\n• "¿Cuál es tu horario?"\n• "Quiero hacer un pedido"\n• "Ver carrito"');
+      addMessage('😅 Hmm, no entendí bien. Escribe "ayuda" para ver lo que puedo hacer 👉');
     }
 
     async function trackOrderByPhone(phone) {
+      // Validar teléfono
+      if (!phone || phone.length < 7) {
+        addMessage('❌ Por favor ingresa un teléfono válido (mínimo 7 dígitos)');
+        return;
+      }
+
+      addMessage('🔍 Buscando tu pedido...');
+
       try {
         const res = await fetch('/api/telegram/track-order', {
           method: 'POST',
@@ -460,22 +484,44 @@
         const data = await res.json();
 
         if (data.success && data.orders && data.orders.length > 0) {
-          let html = '📦 Tus Pedidos:\n\n';
+          let html = '📦 ¡Encontré tus pedidos!\n\n';
           data.orders.forEach((order, i) => {
-            html += `${i + 1}. Pedido #${order.id.substring(0, 8)}\n   💰 $${order.total_price}\n   📍 ${order.status || 'Pendiente'}\n\n`;
+            const status = order.status || 'Pendiente';
+            const emoji = status === 'Entregado' ? '✅' : status === 'En camino' ? '🚚' : '⏳';
+            html += `${i + 1}. Pedido #${order.id.substring(0, 8)}\n   💰 Total: $${order.total_price}\n   ${emoji} Estado: ${status}\n   📅 ${order.created_at ? new Date(order.created_at).toLocaleDateString() : 'Reciente'}\n\n`;
           });
           addMessage(html);
         } else {
-          addMessage('❌ No se encontraron pedidos con ese teléfono.');
+          addMessage('😔 No encontré pedidos con ese teléfono.\n\n¿Es correcto el número? Intenta nuevamente o escribe "ayuda" para ver más opciones.');
         }
       } catch (e) {
         console.error(e);
-        addMessage('❌ Error al rastrear. Intenta más tarde.');
+        addMessage('❌ Hubo un error al buscar. Intenta de nuevo en unos momentos.');
       }
     }
 
     async function submitOrder(info) {
+      // Validar datos
+      if (!info.name || info.name.length < 2) {
+        addMessage('❌ Por favor ingresa un nombre válido');
+        conversationState = 'waitingForOrderName';
+        return;
+      }
+      if (!info.email || !info.email.includes('@')) {
+        addMessage('❌ Por favor ingresa un email válido');
+        conversationState = 'waitingForOrderEmail';
+        return;
+      }
+      if (!info.phone || info.phone.length < 7) {
+        addMessage('❌ Por favor ingresa un teléfono válido');
+        conversationState = 'waitingForOrderPhone';
+        return;
+      }
+
+      addMessage('⏳ Procesando tu pedido...');
+
       try {
+        const totalPrice = userCart.reduce((sum, item) => sum + (item.price * item.qty), 0);
         const res = await fetch('/api/telegram/create-order', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -484,20 +530,22 @@
             customer_email: info.email,
             customer_phone: info.phone,
             items: userCart,
-            total_price: userCart.reduce((sum, item) => sum + (item.price * item.qty), 0)
+            total_price: totalPrice
           })
         });
         const data = await res.json();
 
         if (data.success) {
-          addMessage(`✅ ¡Pedido confirmado!\n\nPedido #${data.order_id?.substring(0, 8) || 'XXX'}\n💰 Total: $${userCart.reduce((sum, item) => sum + (item.price * item.qty), 0)}\n\n📞 Te contactaremos en ${info.phone}`);
+          const itemsList = userCart.map(item => `• ${item.name} x${item.qty}`).join('\n');
+          addMessage(`✅ ¡Pedido confirmado!\n\n📋 DETALLES:\n${itemsList}\n\n💰 Total: $${totalPrice}\n\n🆔 Tu Pedido: #${data.order_id?.substring(0, 8) || 'XXX'}\n📞 Contacto: ${info.phone}\n\n⏱️ Te contactaremos pronto para confirmar. ¡Gracias!`);
           userCart = [];
+          addMessage('¿Necesitas algo más? Escribe "ayuda" para ver más opciones 😊');
         } else {
-          addMessage('❌ Error al procesar el pedido. Intenta nuevamente.');
+          addMessage(`❌ Error al procesar: ${data.message || 'Intenta nuevamente'}`);
         }
       } catch (e) {
         console.error(e);
-        addMessage('❌ Error al crear pedido. Por favor intenta más tarde.');
+        addMessage('❌ Error al crear el pedido. Por favor intenta más tarde o contáctanos directamente.');
       }
     }
 
