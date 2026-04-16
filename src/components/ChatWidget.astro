@@ -1,5 +1,5 @@
 ---
-// Chat Widget Funcional - Sin errores TypeScript
+// Chat Widget Conversacional - Panadería Milagro
 ---
 
 <button id="chat-btn">💬</button>
@@ -9,11 +9,403 @@
     <button id="close-btn">&times;</button>
   </div>
   <div class="chat-body" id="chat-content">
-    <button class="menu-btn" data-action="products">🛒 Ver Productos</button>
-    <button class="menu-btn" data-action="tracking">📦 Rastrear Pedido</button>
-    <button class="menu-btn" data-action="info">ℹ️ Información</button>
+    <div class="bot-message">
+      👋 ¡Hola! Soy el asistente de Panadería Milagro. ¿En qué puedo ayudarte?
+    </div>
+  </div>
+  <div class="chat-input-area">
+    <input type="text" id="chat-input" placeholder="Escribe aquí..." class="chat-input">
+    <button id="send-btn">➤</button>
   </div>
 </div>
+
+<style is:global>
+  #chat-btn {
+    position: fixed !important;
+    bottom: 25px !important;
+    right: 25px !important;
+    width: 65px !important;
+    height: 65px !important;
+    border-radius: 50% !important;
+    background: linear-gradient(135deg, #D4AF37 0%, #E8C97A 100%) !important;
+    border: 3px solid white !important;
+    font-size: 32px !important;
+    cursor: pointer !important;
+    box-shadow: 0 8px 25px rgba(212, 175, 55, 0.45) !important;
+    z-index: 99999 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+  }
+
+  #chat-btn:hover {
+    transform: scale(1.15) !important;
+    box-shadow: 0 12px 35px rgba(212, 175, 55, 0.55) !important;
+  }
+
+  #chat-btn:active {
+    transform: scale(0.92) !important;
+  }
+
+  #chat-box {
+    position: fixed !important;
+    bottom: 110px !important;
+    right: 25px !important;
+    width: 380px !important;
+    max-height: 560px !important;
+    background: white !important;
+    border-radius: 18px !important;
+    box-shadow: 0 10px 60px rgba(0, 0, 0, 0.3) !important;
+    display: none !important;
+    flex-direction: column !important;
+    z-index: 99998 !important;
+    border: 3px solid #D4AF37 !important;
+    overflow: hidden !important;
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  }
+
+  #chat-box.active {
+    display: flex !important;
+    animation: slideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+  }
+
+  @keyframes slideUp {
+    from {
+      opacity: 0 !important;
+      transform: translateY(30px) scale(0.9) !important;
+    }
+    to {
+      opacity: 1 !important;
+      transform: translateY(0) scale(1) !important;
+    }
+  }
+
+  .chat-header {
+    background: linear-gradient(135deg, #D4AF37 0%, #E8C97A 100%) !important;
+    color: #1a1a1a !important;
+    padding: 18px 16px !important;
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    border-bottom: 3px solid #C9973A !important;
+    flex-shrink: 0 !important;
+  }
+
+  .chat-header h3 {
+    margin: 0 !important;
+    font-size: 17px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.3px !important;
+  }
+
+  #close-btn {
+    background: rgba(255, 255, 255, 0.3) !important;
+    border: none !important;
+    color: #1a1a1a !important;
+    font-size: 28px !important;
+    cursor: pointer !important;
+    padding: 4px !important;
+    width: 36px !important;
+    height: 36px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 50% !important;
+    transition: all 0.2s !important;
+  }
+
+  #close-btn:hover {
+    background: rgba(255, 255, 255, 0.6) !important;
+    transform: rotate(90deg) !important;
+  }
+
+  .chat-body {
+    flex: 1 !important;
+    overflow-y: auto !important;
+    padding: 16px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    background: white !important;
+  }
+
+  .chat-body::-webkit-scrollbar {
+    width: 8px !important;
+  }
+
+  .chat-body::-webkit-scrollbar-track {
+    background: transparent !important;
+  }
+
+  .chat-body::-webkit-scrollbar-thumb {
+    background: #D4AF37 !important;
+    border-radius: 4px !important;
+  }
+
+  .bot-message,
+  .user-message {
+    padding: 12px 15px !important;
+    border-radius: 10px !important;
+    word-wrap: break-word !important;
+    font-size: 13px !important;
+    line-height: 1.5 !important;
+    color: #000 !important;
+    white-space: pre-wrap !important;
+  }
+
+  .bot-message {
+    background: #f0f0f0 !important;
+    align-self: flex-start !important;
+    max-width: 90% !important;
+  }
+
+  .user-message {
+    background: #D4AF37 !important;
+    color: white !important;
+    align-self: flex-end !important;
+    max-width: 90% !important;
+  }
+
+  .chat-input-area {
+    display: flex !important;
+    gap: 8px !important;
+    padding: 12px !important;
+    background: white !important;
+    border-top: 2px solid #e8e8e8 !important;
+    flex-shrink: 0 !important;
+  }
+
+  .chat-input {
+    flex: 1 !important;
+    padding: 11px 13px !important;
+    border: 2px solid #D4AF37 !important;
+    border-radius: 8px !important;
+    font-size: 13px !important;
+    font-family: inherit !important;
+    background: white !important;
+    color: #000 !important;
+    transition: all 0.2s !important;
+  }
+
+  .chat-input::placeholder {
+    color: #999 !important;
+  }
+
+  .chat-input:focus {
+    outline: none !important;
+    border-color: #C9973A !important;
+    box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.1) !important;
+  }
+
+  #send-btn {
+    padding: 11px 16px !important;
+    background: #D4AF37 !important;
+    border: none !important;
+    color: white !important;
+    border-radius: 8px !important;
+    cursor: pointer !important;
+    font-weight: 700 !important;
+    transition: all 0.2s !important;
+  }
+
+  #send-btn:hover {
+    background: #C9973A !important;
+    transform: translateY(-2px) !important;
+  }
+
+  @media (max-width: 480px) {
+    #chat-box {
+      width: calc(100vw - 30px) !important;
+      max-height: calc(100vh - 120px) !important;
+      bottom: 80px !important;
+      right: 15px !important;
+    }
+
+    #chat-btn {
+      bottom: 15px !important;
+      right: 15px !important;
+    }
+  }
+</style>
+
+<script is:inline>
+  function initChatWidget() {
+    const chatBtn = document.getElementById('chat-btn');
+    const chatBox = document.getElementById('chat-box');
+    const closeBtn = document.getElementById('close-btn');
+    const chatInput = document.getElementById('chat-input');
+    const sendBtn = document.getElementById('send-btn');
+    const chatContent = document.getElementById('chat-content');
+
+    if (!chatBtn || !chatBox || !chatInput) return;
+
+    let userCart = [];
+    let allProducts = [];
+
+    // Toggle chat
+    chatBtn.addEventListener('click', () => {
+      chatBox.classList.toggle('active');
+      if (chatBox.classList.contains('active')) {
+        chatInput.focus();
+      }
+    });
+
+    closeBtn.addEventListener('click', () => {
+      chatBox.classList.remove('active');
+    });
+
+    // Send message
+    function sendMessage() {
+      const message = chatInput.value.trim();
+      if (!message) return;
+
+      // Mostrar mensaje del usuario
+      addMessage(message, 'user');
+      chatInput.value = '';
+
+      // Procesar respuesta
+      setTimeout(() => processUserMessage(message), 300);
+    }
+
+    sendBtn.addEventListener('click', sendMessage);
+    chatInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') sendMessage();
+    });
+
+    function addMessage(text, type) {
+      const msgDiv = document.createElement('div');
+      msgDiv.className = type === 'user' ? 'user-message' : 'bot-message';
+      msgDiv.textContent = text;
+      chatContent.appendChild(msgDiv);
+      chatContent.scrollTop = chatContent.scrollHeight;
+    }
+
+    async function processUserMessage(message) {
+      const lower = message.toLowerCase();
+
+      // Saludo
+      if (['hola', 'hi', 'hey'].some(w => lower.includes(w))) {
+        addMessage('👋 ¡Hola! ¿En qué puedo ayudarte?');
+        return;
+      }
+
+      // Hacer pedido
+      if (['pedido', 'compra', 'confirmar', 'checkout'].some(w => lower.includes(w))) {
+        if (userCart.length === 0) {
+          addMessage('🛒 Tu carrito está vacío. ¿Qué producto buscas?');
+        } else {
+          showCart();
+        }
+        return;
+      }
+
+      // Rastrear pedido
+      if (['rastrear', 'seguimiento', 'estado'].some(w => lower.includes(w))) {
+        addMessage('📞 Por favor, escribe tu teléfono para rastrear:');
+        return;
+      }
+
+      // FAQ - Horario
+      if (lower.includes('horario') || lower.includes('hora')) {
+        addMessage('🕐 Nuestro Horario:\n📅 Lunes-Viernes: 7:00 AM - 7:00 PM\n📅 Sábado: 8:00 AM - 6:00 PM\n📅 Domingo: 8:00 AM - 2:00 PM');
+        return;
+      }
+
+      // FAQ - Ubicación
+      if (lower.includes('ubicación') || lower.includes('dónde') || lower.includes('dirección')) {
+        addMessage('📍 Nos encuentras en:\nCalle Principal #123\n\n📞 +1 (555) 123-4567');
+        return;
+      }
+
+      // FAQ - Entrega
+      if (lower.includes('entrega')) {
+        addMessage('🚚 Servicio de Entrega:\n✅ Entregas en zona\n✅ Pedido mínimo: $15\n✅ Tiempo: 30-45 minutos');
+        return;
+      }
+
+      // FAQ - Pago
+      if (lower.includes('pago') || lower.includes('precio')) {
+        addMessage('💳 Métodos de Pago:\n✅ Efectivo en tienda\n✅ Transferencia bancaria\n✅ Tarjeta crédito/débito');
+        return;
+      }
+
+      // Búsqueda de productos
+      const searchKeywords = ['busco', 'quiero', 'tienes', 'tienen', 'dame', 'trae', 'cuanto', 'precio'];
+      if (searchKeywords.some(w => lower.includes(w))) {
+        await searchProducts(message);
+        return;
+      }
+
+      // Default
+      addMessage('😅 No entendí bien. Prueba:\n• "Busco croissants"\n• "¿Cuál es tu horario?"\n• "Quiero hacer un pedido"');
+    }
+
+    async function searchProducts(search) {
+      try {
+        const res = await fetch('/api/telegram/products');
+        const data = await res.json();
+
+        if (!data.success || !data.products) {
+          addMessage('❌ Error al cargar productos. Intenta más tarde.');
+          return;
+        }
+
+        allProducts = data.products;
+        const searchLower = search.toLowerCase();
+        const matching = allProducts.filter(p =>
+          searchLower.includes(p.name.toLowerCase()) || searchLower.includes(p.description.toLowerCase())
+        );
+
+        const toShow = matching.length > 0 ? matching : allProducts;
+
+        if (toShow.length === 0) {
+          addMessage('😔 No hay productos disponibles.');
+          return;
+        }
+
+        let html = '📦 Productos disponibles:\n\n';
+        toShow.forEach((p, i) => {
+          html += `${i + 1}. ${p.name} - $${p.price}\n   ${p.description}\n\n`;
+        });
+        addMessage(html);
+        addMessage('✍️ Escribe el número (1, 2, 3...) para agregar al carrito.');
+
+      } catch (e) {
+        console.error(e);
+        addMessage('❌ Error al buscar productos.');
+      }
+    }
+
+    function showCart() {
+      if (userCart.length === 0) {
+        addMessage('🛒 Tu carrito está vacío.');
+        return;
+      }
+
+      let total = 0;
+      let html = '🛒 Tu Carrito:\n\n';
+      userCart.forEach((item, i) => {
+        const subtotal = item.price * item.qty;
+        html += `${i + 1}. ${item.name} x${item.qty} = $${subtotal}\n`;
+        total += subtotal;
+      });
+      html += `\n💰 Total: $${total}`;
+
+      addMessage(html);
+      addMessage('📝 Para confirmar, necesito:\n• Tu nombre\n• Tu email\n• Tu teléfono');
+    }
+  }
+
+  // Inicializar cuando DOM esté listo
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initChatWidget);
+  } else {
+    initChatWidget();
+  }
+</script>
 
 <style is:global>
   #chat-btn {
