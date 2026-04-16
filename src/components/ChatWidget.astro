@@ -244,6 +244,8 @@
 
     let userCart = [];
     let allProducts = [];
+    let conversationState = null; // 'waitingForProductNumber', 'waitingForPhone', 'waitingForOrderInfo'
+    let tempOrderInfo = {}; // Almacenar info temporal del pedido
 
     // Toggle chat
     chatBtn.addEventListener('click', () => {
@@ -285,15 +287,71 @@
 
     async function processUserMessage(message) {
       const lower = message.toLowerCase();
+      const trimmed = message.trim();
+
+      // ===== ESTADO: Esperando número de producto =====
+      if (conversationState === 'waitingForProductNumber') {
+        const num = parseInt(trimmed);
+        if (!isNaN(num) && num > 0 && num <= allProducts.length) {
+          const product = allProducts[num - 1];
+          const existing = userCart.find(p => p.name === product.name);
+          if (existing) {
+            existing.qty += 1;
+          } else {
+            userCart.push({ ...product, qty: 1 });
+          }
+          addMessage(`✅ Agregado: ${product.name} x1 ($${product.price})\n\n🛒 Carrito: ${userCart.length} producto(s)`);
+          addMessage('¿Quieres agregar algo más? Escribe "busco..." o "ver carrito"');
+          conversationState = null;
+          return;
+        } else {
+          addMessage('❌ Número inválido. Por favor escribe un número del 1 al ' + allProducts.length);
+          return;
+        }
+      }
+
+      // ===== ESTADO: Esperando teléfono para rastreo =====
+      if (conversationState === 'waitingForPhone') {
+        await trackOrderByPhone(trimmed);
+        conversationState = null;
+        return;
+      }
+
+      // ===== ESTADO: Esperando nombre para pedido =====
+      if (conversationState === 'waitingForOrderName') {
+        tempOrderInfo.name = trimmed;
+        addMessage(`👤 Perfecto, ${trimmed}. Ahora tu email:`);
+        conversationState = 'waitingForOrderEmail';
+        return;
+      }
+
+      // ===== ESTADO: Esperando email =====
+      if (conversationState === 'waitingForOrderEmail') {
+        tempOrderInfo.email = trimmed;
+        addMessage(`📧 Gracias. Ahora tu teléfono:`);
+        conversationState = 'waitingForOrderPhone';
+        return;
+      }
+
+      // ===== ESTADO: Esperando teléfono para completar pedido =====
+      if (conversationState === 'waitingForOrderPhone') {
+        tempOrderInfo.phone = trimmed;
+        await submitOrder(tempOrderInfo);
+        conversationState = null;
+        tempOrderInfo = {};
+        return;
+      }
+
+      // ===== MENSAJES NORMALES =====
 
       // Saludo
-      if (['hola', 'hi', 'hey'].some(w => lower.includes(w))) {
+      if (['hola', 'hi', 'hey', 'buenos', 'buenas'].some(w => lower.includes(w))) {
         addMessage('👋 ¡Hola! ¿En qué puedo ayudarte?');
         return;
       }
 
-      // Hacer pedido
-      if (['pedido', 'compra', 'confirmar', 'checkout'].some(w => lower.includes(w))) {
+      // Ver carrito
+      if (['carrito', 'ver carrito', 'mi carrito', 'resumen'].some(w => lower.includes(w))) {
         if (userCart.length === 0) {
           addMessage('🛒 Tu carrito está vacío. ¿Qué producto buscas?');
         } else {
@@ -302,45 +360,121 @@
         return;
       }
 
+      // Vaciar carrito
+      if (['vaciar', 'limpiar', 'borrar carrito'].some(w => lower.includes(w))) {
+        userCart = [];
+        addMessage('🗑️ Carrito vaciado. ¿Qué producto buscas?');
+        return;
+      }
+
+      // Hacer pedido
+      if (['pedido', 'compra', 'confirmar', 'checkout'].some(w => lower.includes(w))) {
+        if (userCart.length === 0) {
+          addMessage('🛒 Tu carrito está vacío. ¿Qué producto buscas?');
+        } else {
+          addMessage('📝 Para procesar tu pedido, necesito:\n\n1️⃣ Tu nombre');
+          conversationState = 'waitingForOrderName';
+        }
+        return;
+      }
+
       // Rastrear pedido
-      if (['rastrear', 'seguimiento', 'estado'].some(w => lower.includes(w))) {
-        addMessage('📞 Por favor, escribe tu teléfono para rastrear:');
+      if (['rastrear', 'seguimiento', 'estado', 'dónde', 'donde'].some(w => lower.includes(w))) {
+        addMessage('📞 Por favor, escribe tu teléfono para rastrear tu pedido:');
+        conversationState = 'waitingForPhone';
         return;
       }
 
       // FAQ - Horario
-      if (lower.includes('horario') || lower.includes('hora')) {
+      if (lower.includes('horario') || lower.includes('hora') || lower.includes('abierto')) {
         addMessage('🕐 Nuestro Horario:\n📅 Lunes-Viernes: 7:00 AM - 7:00 PM\n📅 Sábado: 8:00 AM - 6:00 PM\n📅 Domingo: 8:00 AM - 2:00 PM');
         return;
       }
 
       // FAQ - Ubicación
-      if (lower.includes('ubicación') || lower.includes('dónde') || lower.includes('dirección')) {
-        addMessage('📍 Nos encuentras en:\nCalle Principal #123\n\n📞 +1 (555) 123-4567');
+      if (lower.includes('ubicación') || lower.includes('dónde') || lower.includes('dirección') || lower.includes('donde')) {
+        addMessage('📍 Nos encuentras en:\nCalle Principal #123, Mazatlán\n\n📞 +1 (555) 123-4567');
         return;
       }
 
       // FAQ - Entrega
-      if (lower.includes('entrega')) {
+      if (lower.includes('entrega') || lower.includes('envío') || lower.includes('domicilio')) {
         addMessage('🚚 Servicio de Entrega:\n✅ Entregas en zona\n✅ Pedido mínimo: $15\n✅ Tiempo: 30-45 minutos');
         return;
       }
 
       // FAQ - Pago
-      if (lower.includes('pago') || lower.includes('precio')) {
+      if (lower.includes('pago') || lower.includes('pagar')) {
         addMessage('💳 Métodos de Pago:\n✅ Efectivo en tienda\n✅ Transferencia bancaria\n✅ Tarjeta crédito/débito');
         return;
       }
 
+      // FAQ - Sin gluten / Alergias
+      if (lower.includes('sin gluten') || lower.includes('alérgico') || lower.includes('alergico')) {
+        addMessage('🌾 Tenemos opciones para diferentes necesidades. Contáctanos para detalles específicos.');
+        return;
+      }
+
       // Búsqueda de productos
-      const searchKeywords = ['busco', 'quiero', 'tienes', 'tienen', 'dame', 'trae', 'cuanto', 'precio'];
+      const searchKeywords = ['busco', 'quiero', 'tienes', 'tienen', 'dame', 'trae', 'cuanto', 'precio', 'producto', 'pan', 'pastel', 'galleta', 'croissant', 'empanada'];
       if (searchKeywords.some(w => lower.includes(w))) {
         await searchProducts(message);
         return;
       }
 
       // Default
-      addMessage('😅 No entendí bien. Prueba:\n• "Busco croissants"\n• "¿Cuál es tu horario?"\n• "Quiero hacer un pedido"');
+      addMessage('😅 No entendí bien. Prueba:\n• "Busco croissants"\n• "¿Cuál es tu horario?"\n• "Quiero hacer un pedido"\n• "Ver carrito"');
+    }
+
+    async function trackOrderByPhone(phone) {
+      try {
+        const res = await fetch('/api/telegram/track-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone })
+        });
+        const data = await res.json();
+
+        if (data.success && data.orders && data.orders.length > 0) {
+          let html = '📦 Tus Pedidos:\n\n';
+          data.orders.forEach((order, i) => {
+            html += `${i + 1}. Pedido #${order.id.substring(0, 8)}\n   💰 $${order.total_price}\n   📍 ${order.status || 'Pendiente'}\n\n`;
+          });
+          addMessage(html);
+        } else {
+          addMessage('❌ No se encontraron pedidos con ese teléfono.');
+        }
+      } catch (e) {
+        console.error(e);
+        addMessage('❌ Error al rastrear. Intenta más tarde.');
+      }
+    }
+
+    async function submitOrder(info) {
+      try {
+        const res = await fetch('/api/telegram/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: info.name,
+            customer_email: info.email,
+            customer_phone: info.phone,
+            items: userCart,
+            total_price: userCart.reduce((sum, item) => sum + (item.price * item.qty), 0)
+          })
+        });
+        const data = await res.json();
+
+        if (data.success) {
+          addMessage(`✅ ¡Pedido confirmado!\n\nPedido #${data.order_id?.substring(0, 8) || 'XXX'}\n💰 Total: $${userCart.reduce((sum, item) => sum + (item.price * item.qty), 0)}\n\n📞 Te contactaremos en ${info.phone}`);
+          userCart = [];
+        } else {
+          addMessage('❌ Error al procesar el pedido. Intenta nuevamente.');
+        }
+      } catch (e) {
+        console.error(e);
+        addMessage('❌ Error al crear pedido. Por favor intenta más tarde.');
+      }
     }
 
     async function searchProducts(search) {
@@ -368,10 +502,13 @@
 
         let html = '📦 Productos disponibles:\n\n';
         toShow.forEach((p, i) => {
-          html += `${i + 1}. ${p.name} - $${p.price}\n   ${p.description}\n\n`;
+          html += `${i + 1}. ${p.name} - $${p.price}\n   ${p.description || ''}\n\n`;
         });
         addMessage(html);
         addMessage('✍️ Escribe el número (1, 2, 3...) para agregar al carrito.');
+        
+        // Cambiar estado para que la próxima entrada se interprete como número
+        conversationState = 'waitingForProductNumber';
 
       } catch (e) {
         console.error(e);
@@ -395,7 +532,7 @@
       html += `\n💰 Total: $${total}`;
 
       addMessage(html);
-      addMessage('📝 Para confirmar, necesito:\n• Tu nombre\n• Tu email\n• Tu teléfono');
+      addMessage('� Opciones:\n• "Confirmar" para hacer el pedido\n• "Busco..." para agregar más\n• "Vaciar" para limpiar carrito');
     }
   }
 
