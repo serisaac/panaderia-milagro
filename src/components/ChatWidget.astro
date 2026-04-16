@@ -52,7 +52,7 @@
     right: 25px !important;
     width: 380px !important;
     max-height: 560px !important;
-    background: #fafafa !important;
+    background: white !important;
     border-radius: 18px !important;
     box-shadow: 0 10px 60px rgba(0, 0, 0, 0.3) !important;
     display: none !important;
@@ -125,7 +125,7 @@
     display: flex !important;
     flex-direction: column !important;
     gap: 12px !important;
-    background: #fafafa !important;
+    background: white !important;
   }
 
   .chat-body::-webkit-scrollbar {
@@ -178,12 +178,13 @@
 
   .product-item {
     padding: 14px !important;
-    background: white !important;
+    background: #f9f9f9 !important;
     border: 2px solid #e8e8e8 !important;
     border-radius: 10px !important;
     font-size: 13px !important;
     margin-bottom: 8px !important;
     transition: all 0.2s !important;
+    color: #000 !important;
   }
 
   .product-item:hover {
@@ -193,7 +194,7 @@
 
   .product-name {
     font-weight: 700 !important;
-    color: #1a1a1a !important;
+    color: #000 !important;
     margin-bottom: 6px !important;
     font-size: 14px !important;
   }
@@ -213,24 +214,29 @@
     box-sizing: border-box !important;
     font-family: inherit !important;
     background: white !important;
+    color: #000 !important;
     transition: all 0.2s !important;
+  }
+
+  .chat-input::placeholder {
+    color: #999 !important;
   }
 
   .chat-input:focus {
     outline: none !important;
     border-color: #C9973A !important;
-    background: #fffef8 !important;
+    background: white !important;
     box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.1) !important;
   }
 
   .info-box {
     padding: 16px !important;
-    background: linear-gradient(135deg, #fff9f0 0%, #fffaef 100%) !important;
+    background: white !important;
     border: 2px solid #D4AF37 !important;
     border-radius: 10px !important;
     font-size: 13px !important;
     line-height: 1.7 !important;
-    color: #1a1a1a !important;
+    color: #000 !important;
   }
 
   .info-box strong {
@@ -280,7 +286,7 @@
     });
 
     async function showProducts() {
-      content.innerHTML = '<div style="padding: 20px; text-align: center; color: #D4AF37;">⏳ Cargando productos...</div>';
+      content.innerHTML = '<div style="padding: 20px; text-align: center; color: #D4AF37; font-weight: 600;">⏳ Cargando productos...</div>';
       
       try {
         const res = await fetch('/api/telegram/products');
@@ -288,13 +294,13 @@
         
         if (data.success && data.products && data.products.length > 0) {
           let html = '<button class="back-btn" data-action="back">← Volver</button>';
-          html += '<div style="font-weight: 700; color: #1a1a1a; margin-bottom: 10px; font-size: 15px;">📦 Nuestros Productos:</div>';
+          html += '<div style="font-weight: 700; color: #000; margin-bottom: 10px; font-size: 15px;">📦 Nuestros Productos:</div>';
           
           data.products.forEach(p => {
             html += `
               <div class="product-item">
                 <div class="product-name">${p.name}</div>
-                ${p.description ? `<div style="color: #666; font-size: 12px; margin-bottom: 6px;">${p.description}</div>` : ''}
+                ${p.description ? `<div style="color: #555; font-size: 12px; margin-bottom: 6px;">${p.description}</div>` : ''}
                 <div class="product-price">💰 $${p.price}</div>
               </div>
             `;
@@ -302,19 +308,19 @@
           
           content.innerHTML = html;
         } else {
-          content.innerHTML = '<div style="color: #ff6b6b; padding: 15px; background: #ffe0e0; border-radius: 8px; margin-bottom: 10px;">⚠️ No hay productos disponibles</div><button class="back-btn" data-action="back">← Volver</button>';
+          content.innerHTML = '<div style="color: #d32f2f; padding: 15px; background: #ffebee; border-radius: 8px; margin-bottom: 10px;">⚠️ No hay productos disponibles</div><button class="back-btn" data-action="back">← Volver</button>';
         }
       } catch (e) {
         console.error(e);
-        content.innerHTML = '<div style="color: #ff6b6b; padding: 15px; background: #ffe0e0; border-radius: 8px; margin-bottom: 10px;">❌ Error cargando productos</div><button class="back-btn" data-action="back">← Volver</button>';
+        content.innerHTML = '<div style="color: #d32f2f; padding: 15px; background: #ffebee; border-radius: 8px; margin-bottom: 10px;">❌ Error cargando productos</div><button class="back-btn" data-action="back">← Volver</button>';
       }
     }
 
     function showTracking() {
       content.innerHTML = `
         <button class="back-btn" data-action="back">← Volver</button>
-        <div style="color: #1a1a1a; font-weight: 700; margin-bottom: 10px; font-size: 15px;">📦 Rastrear tu pedido</div>
-        <div style="font-size: 12px; color: #666; margin-bottom: 10px;">Ingresa tu teléfono:</div>
+        <div style="color: #000; font-weight: 700; margin-bottom: 10px; font-size: 15px;">📦 Rastrear tu pedido</div>
+        <div style="font-size: 12px; color: #333; margin-bottom: 10px;">Ingresa tu teléfono:</div>
         <input type="text" class="chat-input" id="phone-input" placeholder="Ej: +1234567890" />
         <button class="action-btn" id="search-btn" style="margin-top: 10px; width: 100%;">🔍 Buscar Pedido</button>
         <div id="tracking-result" style="margin-top: 10px;"></div>
@@ -323,11 +329,11 @@
       document.getElementById('search-btn').addEventListener('click', async () => {
         const phone = document.getElementById('phone-input').value.trim();
         if (!phone) {
-          document.getElementById('tracking-result').innerHTML = '<div style="color: #ff9800; padding: 10px; background: #fff3e0; border-radius: 6px;">⚠️ Ingresa un teléfono</div>';
+          document.getElementById('tracking-result').innerHTML = '<div style="color: #e65100; padding: 10px; background: #ffe0b2; border-radius: 6px;">⚠️ Ingresa un teléfono</div>';
           return;
         }
 
-        document.getElementById('tracking-result').innerHTML = '<div style="padding: 10px; text-align: center; color: #D4AF37;">⏳ Buscando...</div>';
+        document.getElementById('tracking-result').innerHTML = '<div style="padding: 10px; text-align: center; color: #D4AF37; font-weight: 600;">⏳ Buscando...</div>';
 
         try {
           const res = await fetch('/api/telegram/track-order', {
@@ -339,24 +345,24 @@
 
           let html = '';
           if (data.success && data.orders && data.orders.length > 0) {
-            html += '<div style="color: #1a1a1a; font-weight: 700; margin-bottom: 10px;">✅ Tus Pedidos:</div>';
+            html += '<div style="color: #000; font-weight: 700; margin-bottom: 10px;">✅ Tus Pedidos:</div>';
             data.orders.forEach(order => {
               html += `
                 <div class="product-item">
-                  <strong style="font-size: 14px;">#${order.id.substring(0, 8)}</strong><br>
+                  <strong style="font-size: 14px; color: #000;">#${order.id.substring(0, 8)}</strong><br>
                   💰 Total: <span class="product-price">$${order.total_price}</span><br>
                   📍 Estado: <strong style="color: #D4AF37;">${order.status || 'Pendiente'}</strong>
                 </div>
               `;
             });
           } else {
-            html = '<div style="color: #ff9800; padding: 10px; background: #fff3e0; border-radius: 6px;">❌ No se encontraron pedidos</div>';
+            html = '<div style="color: #e65100; padding: 10px; background: #ffe0b2; border-radius: 6px;">❌ No se encontraron pedidos</div>';
           }
 
           document.getElementById('tracking-result').innerHTML = html;
         } catch (e) {
           console.error(e);
-          document.getElementById('tracking-result').innerHTML = '<div style="color: #ff6b6b; padding: 10px; background: #ffe0e0; border-radius: 6px;">❌ Error en la búsqueda</div>';
+          document.getElementById('tracking-result').innerHTML = '<div style="color: #d32f2f; padding: 10px; background: #ffebee; border-radius: 6px;">❌ Error en la búsqueda</div>';
         }
       });
     }
