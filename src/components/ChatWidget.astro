@@ -18,137 +18,239 @@
 <style is:global>
   #chat-btn {
     position: fixed !important;
-    bottom: 20px !important;
-    right: 20px !important;
-    width: 60px !important;
-    height: 60px !important;
+    bottom: 25px !important;
+    right: 25px !important;
+    width: 65px !important;
+    height: 65px !important;
     border-radius: 50% !important;
-    background: #D4AF37 !important;
-    border: none !important;
-    font-size: 28px !important;
+    background: linear-gradient(135deg, #D4AF37 0%, #E8C97A 100%) !important;
+    border: 3px solid white !important;
+    font-size: 32px !important;
     cursor: pointer !important;
-    box-shadow: 0 4px 12px rgba(212, 175, 55, 0.3) !important;
+    box-shadow: 0 8px 25px rgba(212, 175, 55, 0.45) !important;
     z-index: 99999 !important;
     padding: 0 !important;
     margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
   }
 
   #chat-btn:hover {
-    transform: scale(1.1) !important;
+    transform: scale(1.15) !important;
+    box-shadow: 0 12px 35px rgba(212, 175, 55, 0.55) !important;
+  }
+
+  #chat-btn:active {
+    transform: scale(0.92) !important;
   }
 
   #chat-box {
     position: fixed !important;
-    bottom: 90px !important;
-    right: 20px !important;
-    width: 320px !important;
-    height: 450px !important;
-    background: white !important;
-    border-radius: 12px !important;
-    box-shadow: 0 5px 40px rgba(0, 0, 0, 0.16) !important;
+    bottom: 110px !important;
+    right: 25px !important;
+    width: 380px !important;
+    max-height: 560px !important;
+    background: #fafafa !important;
+    border-radius: 18px !important;
+    box-shadow: 0 10px 60px rgba(0, 0, 0, 0.3) !important;
     display: none !important;
     flex-direction: column !important;
-    z-index: 99999 !important;
-    border: 1px solid #eee !important;
-    font-family: inherit !important;
+    z-index: 99998 !important;
+    border: 3px solid #D4AF37 !important;
+    overflow: hidden !important;
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
   }
 
   #chat-box.active {
     display: flex !important;
+    animation: slideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+  }
+
+  @keyframes slideUp {
+    from {
+      opacity: 0 !important;
+      transform: translateY(30px) scale(0.9) !important;
+    }
+    to {
+      opacity: 1 !important;
+      transform: translateY(0) scale(1) !important;
+    }
   }
 
   .chat-header {
-    background: #D4AF37 !important;
-    color: white !important;
-    padding: 12px 15px !important;
+    background: linear-gradient(135deg, #D4AF37 0%, #E8C97A 100%) !important;
+    color: #1a1a1a !important;
+    padding: 18px 16px !important;
     display: flex !important;
     justify-content: space-between !important;
     align-items: center !important;
-    border-radius: 12px 12px 0 0 !important;
+    border-bottom: 3px solid #C9973A !important;
+    flex-shrink: 0 !important;
   }
 
   .chat-header h3 {
     margin: 0 !important;
-    font-size: 15px !important;
+    font-size: 17px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.3px !important;
   }
 
   #close-btn {
-    background: none !important;
+    background: rgba(255, 255, 255, 0.3) !important;
     border: none !important;
-    color: white !important;
-    font-size: 24px !important;
+    color: #1a1a1a !important;
+    font-size: 28px !important;
     cursor: pointer !important;
-    padding: 0 !important;
+    padding: 4px !important;
+    width: 36px !important;
+    height: 36px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 50% !important;
+    transition: all 0.2s !important;
+  }
+
+  #close-btn:hover {
+    background: rgba(255, 255, 255, 0.6) !important;
+    transform: rotate(90deg) !important;
   }
 
   .chat-body {
     flex: 1 !important;
     overflow-y: auto !important;
-    padding: 12px !important;
+    padding: 16px !important;
     display: flex !important;
     flex-direction: column !important;
-    gap: 8px !important;
+    gap: 12px !important;
+    background: #fafafa !important;
   }
 
-  .menu-btn, .action-btn {
-    padding: 10px !important;
+  .chat-body::-webkit-scrollbar {
+    width: 8px !important;
+  }
+
+  .chat-body::-webkit-scrollbar-track {
+    background: transparent !important;
+  }
+
+  .chat-body::-webkit-scrollbar-thumb {
+    background: #D4AF37 !important;
+    border-radius: 4px !important;
+  }
+
+  .menu-btn,
+  .action-btn,
+  .back-btn {
+    padding: 13px 15px !important;
     background: white !important;
-    border: 1px solid #D4AF37 !important;
-    color: #333 !important;
-    border-radius: 6px !important;
+    border: 2px solid #D4AF37 !important;
+    color: #1a1a1a !important;
+    border-radius: 10px !important;
     cursor: pointer !important;
-    font-size: 12px !important;
+    font-size: 14px !important;
+    font-weight: 600 !important;
     text-align: left !important;
+    transition: all 0.25s ease !important;
   }
 
-  .menu-btn:hover, .action-btn:hover {
-    background: #f5f5f5 !important;
+  .menu-btn:hover,
+  .action-btn:hover {
+    background: #D4AF37 !important;
+    color: white !important;
+    transform: translateY(-3px) !important;
+    box-shadow: 0 6px 15px rgba(212, 175, 55, 0.3) !important;
   }
 
   .back-btn {
-    padding: 8px !important;
-    background: white !important;
-    border: 1px solid #ccc !important;
-    border-radius: 4px !important;
-    cursor: pointer !important;
-    font-size: 12px !important;
-    margin-bottom: 5px !important;
+    margin-bottom: 8px !important;
+    background: #f0f0f0 !important;
+    border-color: #ddd !important;
+  }
+
+  .back-btn:hover {
+    background: #D4AF37 !important;
+    border-color: #D4AF37 !important;
+    color: white !important;
   }
 
   .product-item {
-    padding: 8px !important;
-    background: #f9f9f9 !important;
-    border: 1px solid #eee !important;
-    border-radius: 4px !important;
-    font-size: 11px !important;
+    padding: 14px !important;
+    background: white !important;
+    border: 2px solid #e8e8e8 !important;
+    border-radius: 10px !important;
+    font-size: 13px !important;
+    margin-bottom: 8px !important;
+    transition: all 0.2s !important;
+  }
+
+  .product-item:hover {
+    border-color: #D4AF37 !important;
+    box-shadow: 0 3px 12px rgba(212, 175, 55, 0.15) !important;
+  }
+
+  .product-name {
+    font-weight: 700 !important;
+    color: #1a1a1a !important;
+    margin-bottom: 6px !important;
+    font-size: 14px !important;
   }
 
   .product-price {
     color: #D4AF37 !important;
-    font-weight: bold !important;
+    font-weight: 700 !important;
+    font-size: 15px !important;
   }
 
   .chat-input {
-    padding: 8px !important;
-    border: 1px solid #ddd !important;
-    border-radius: 4px !important;
-    font-size: 12px !important;
+    padding: 11px 13px !important;
+    border: 2px solid #D4AF37 !important;
+    border-radius: 8px !important;
+    font-size: 13px !important;
     width: 100% !important;
     box-sizing: border-box !important;
+    font-family: inherit !important;
+    background: white !important;
+    transition: all 0.2s !important;
+  }
+
+  .chat-input:focus {
+    outline: none !important;
+    border-color: #C9973A !important;
+    background: #fffef8 !important;
+    box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.1) !important;
   }
 
   .info-box {
-    padding: 10px !important;
-    background: #f0f0f0 !important;
-    border-radius: 4px !important;
-    font-size: 12px !important;
-    line-height: 1.5 !important;
+    padding: 16px !important;
+    background: linear-gradient(135deg, #fff9f0 0%, #fffaef 100%) !important;
+    border: 2px solid #D4AF37 !important;
+    border-radius: 10px !important;
+    font-size: 13px !important;
+    line-height: 1.7 !important;
+    color: #1a1a1a !important;
+  }
+
+  .info-box strong {
+    color: #D4AF37 !important;
+    display: block !important;
+    margin-bottom: 6px !important;
+    font-size: 14px !important;
   }
 
   @media (max-width: 480px) {
     #chat-box {
-      width: calc(100vw - 20px) !important;
-      height: calc(100vh - 90px) !important;
+      width: calc(100vw - 30px) !important;
+      max-height: calc(100vh - 120px) !important;
+      bottom: 80px !important;
+      right: 15px !important;
+    }
+
+    #chat-btn {
+      bottom: 15px !important;
+      right: 15px !important;
     }
   }
 </style>
@@ -165,7 +267,6 @@
     chatBtn.addEventListener('click', () => chatBox.classList.toggle('active'));
     closeBtn.addEventListener('click', () => chatBox.classList.remove('active'));
 
-    // Delegated event listener para botones de menú
     content.addEventListener('click', async (e) => {
       const btn = e.target.closest('.menu-btn, .action-btn, .back-btn');
       if (!btn) return;
@@ -179,40 +280,54 @@
     });
 
     async function showProducts() {
+      content.innerHTML = '<div style="padding: 20px; text-align: center; color: #D4AF37;">⏳ Cargando productos...</div>';
+      
       try {
         const res = await fetch('/api/telegram/products');
         const data = await res.json();
         
-        if (data.success && data.products) {
+        if (data.success && data.products && data.products.length > 0) {
           let html = '<button class="back-btn" data-action="back">← Volver</button>';
+          html += '<div style="font-weight: 700; color: #1a1a1a; margin-bottom: 10px; font-size: 15px;">📦 Nuestros Productos:</div>';
+          
           data.products.forEach(p => {
-            html += `<div class="product-item"><strong>${p.name}</strong><br><span class="product-price">$${p.price}</span></div>`;
+            html += `
+              <div class="product-item">
+                <div class="product-name">${p.name}</div>
+                ${p.description ? `<div style="color: #666; font-size: 12px; margin-bottom: 6px;">${p.description}</div>` : ''}
+                <div class="product-price">💰 $${p.price}</div>
+              </div>
+            `;
           });
+          
           content.innerHTML = html;
         } else {
-          content.innerHTML = '<div style="color: red; padding: 10px;">Error cargando productos</div><button class="back-btn" data-action="back">← Volver</button>';
+          content.innerHTML = '<div style="color: #ff6b6b; padding: 15px; background: #ffe0e0; border-radius: 8px; margin-bottom: 10px;">⚠️ No hay productos disponibles</div><button class="back-btn" data-action="back">← Volver</button>';
         }
       } catch (e) {
         console.error(e);
-        content.innerHTML = '<div style="color: red; padding: 10px;">Error de conexión</div><button class="back-btn" data-action="back">← Volver</button>';
+        content.innerHTML = '<div style="color: #ff6b6b; padding: 15px; background: #ffe0e0; border-radius: 8px; margin-bottom: 10px;">❌ Error cargando productos</div><button class="back-btn" data-action="back">← Volver</button>';
       }
     }
 
     function showTracking() {
       content.innerHTML = `
         <button class="back-btn" data-action="back">← Volver</button>
-        <div style="padding: 8px; font-size: 12px;">Ingresa tu teléfono:</div>
-        <input type="text" class="chat-input" id="phone-input" placeholder="Tu teléfono" />
-        <button class="action-btn" id="search-btn" data-action="search">🔍 Buscar</button>
-        <div id="tracking-result"></div>
+        <div style="color: #1a1a1a; font-weight: 700; margin-bottom: 10px; font-size: 15px;">📦 Rastrear tu pedido</div>
+        <div style="font-size: 12px; color: #666; margin-bottom: 10px;">Ingresa tu teléfono:</div>
+        <input type="text" class="chat-input" id="phone-input" placeholder="Ej: +1234567890" />
+        <button class="action-btn" id="search-btn" style="margin-top: 10px; width: 100%;">🔍 Buscar Pedido</button>
+        <div id="tracking-result" style="margin-top: 10px;"></div>
       `;
       
       document.getElementById('search-btn').addEventListener('click', async () => {
         const phone = document.getElementById('phone-input').value.trim();
         if (!phone) {
-          alert('Ingresa un teléfono');
+          document.getElementById('tracking-result').innerHTML = '<div style="color: #ff9800; padding: 10px; background: #fff3e0; border-radius: 6px;">⚠️ Ingresa un teléfono</div>';
           return;
         }
+
+        document.getElementById('tracking-result').innerHTML = '<div style="padding: 10px; text-align: center; color: #D4AF37;">⏳ Buscando...</div>';
 
         try {
           const res = await fetch('/api/telegram/track-order', {
@@ -224,17 +339,24 @@
 
           let html = '';
           if (data.success && data.orders && data.orders.length > 0) {
+            html += '<div style="color: #1a1a1a; font-weight: 700; margin-bottom: 10px;">✅ Tus Pedidos:</div>';
             data.orders.forEach(order => {
-              html += `<div class="product-item"><strong>#${order.id.substring(0, 8)}</strong><br>Total: $${order.total_price}<br>Estado: ${order.status || 'Pendiente'}</div>`;
+              html += `
+                <div class="product-item">
+                  <strong style="font-size: 14px;">#${order.id.substring(0, 8)}</strong><br>
+                  💰 Total: <span class="product-price">$${order.total_price}</span><br>
+                  📍 Estado: <strong style="color: #D4AF37;">${order.status || 'Pendiente'}</strong>
+                </div>
+              `;
             });
           } else {
-            html = '<div style="color: orange; padding: 8px;">No hay pedidos</div>';
+            html = '<div style="color: #ff9800; padding: 10px; background: #fff3e0; border-radius: 6px;">❌ No se encontraron pedidos</div>';
           }
 
           document.getElementById('tracking-result').innerHTML = html;
         } catch (e) {
           console.error(e);
-          document.getElementById('tracking-result').innerHTML = '<div style="color: red; padding: 8px;">Error en búsqueda</div>';
+          document.getElementById('tracking-result').innerHTML = '<div style="color: #ff6b6b; padding: 10px; background: #ffe0e0; border-radius: 6px;">❌ Error en la búsqueda</div>';
         }
       });
     }
@@ -243,10 +365,17 @@
       content.innerHTML = `
         <button class="back-btn" data-action="back">← Volver</button>
         <div class="info-box">
-          <strong>📍 Mazatlán, Sinaloa</strong><br>
-          <strong>📞 +52 XXX XXX XXXX</strong><br>
-          <strong>🕐 Lun-Dom: 7am-8pm</strong><br><br>
-          Pan hecho con ❤️ cada mañana 🥖
+          <strong>📍 Ubicación:</strong>
+          Mazatlán, Sinaloa<br><br>
+          
+          <strong>📞 Teléfono:</strong>
+          +52 (XXX) XXX-XXXX<br><br>
+          
+          <strong>🕐 Horarios:</strong>
+          Lun-Dom: 7:00 AM - 8:00 PM<br><br>
+          
+          <strong>🥖 Especialidad:</strong>
+          Pan artesanal fresco horneado cada mañana ❤️
         </div>
       `;
     }
@@ -260,7 +389,6 @@
     }
   }
 
-  // Inicializar cuando el DOM esté listo
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initChatWidget);
   } else {
