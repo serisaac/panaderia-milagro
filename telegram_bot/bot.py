@@ -241,32 +241,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
     
-    # Búsqueda de productos (palabras clave mejoradas)
-    search_keywords = ['busco', 'quiero', 'tienes', 'tienen', 'dame', 'trae', 'busca', 'cuanto cuesta', 'cuánto cuesta', 'precio de', 'costo de', 'costo', 'precio']
-    if any(keyword in message_lower for keyword in search_keywords):
-        search_term = message
-        for keyword in search_keywords:
-            if keyword in message_lower:
-                search_term = message.replace(keyword, '').strip()
-                break
-        
-        if len(search_term) > 2:
-            await search_products(update, context, search_term)
-            return
-    
-    # Preguntas frecuentes
-    faq_keywords = ['horario', 'hora', 'ubica', 'ubicación', 'dónde', 'dirección', 
-                    'entrega', 'sin gluten', 'pago', 'teléfono']
-    if any(keyword in message_lower for keyword in faq_keywords):
-        if await faq_response(update, context, message_lower):
-            return
-    
-    # Ver carrito
-    if 'carrito' in message_lower or 'mis items' in message_lower:
-        await show_cart_message(update, user_state)
-        return
-    
-    # Hacer pedido / Confirmar pedido
+    # Hacer pedido / Confirmar pedido (PRIMERO, antes de búsqueda)
     if any(word in message_lower for word in ['pedido', 'compra', 'confirmar', 'checkout', 'procesar', 'finalizar']):
         cart = user_state.get('cart', [])
         if not cart:
@@ -288,10 +263,35 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user_state['state'] = 'waiting_name'
         return
     
-    # Rastrear pedido
+    # Rastrear pedido (SEGUNDO, antes de búsqueda)
     if any(word in message_lower for word in ['rastrear', 'dónde está', 'mi pedido', 'seguimiento', 'estado del pedido']):
         await update.message.reply_text("📞 Por favor, comparte tu **teléfono** para rastrear tu pedido:")
         user_state['state'] = 'waiting_tracking_phone'
+        return
+    
+    # Búsqueda de productos (TERCERO)
+    search_keywords = ['busco', 'quiero', 'tienes', 'tienen', 'dame', 'trae', 'busca', 'cuanto cuesta', 'cuánto cuesta', 'precio de', 'costo de', 'costo', 'precio']
+    if any(keyword in message_lower for keyword in search_keywords):
+        search_term = message
+        for keyword in search_keywords:
+            if keyword in message_lower:
+                search_term = message.replace(keyword, '').strip()
+                break
+        
+        if len(search_term) > 2:
+            await search_products(update, context, search_term)
+            return
+    
+    # Preguntas frecuentes (CUARTO)
+    faq_keywords = ['horario', 'hora', 'ubica', 'ubicación', 'dónde', 'dirección', 
+                    'entrega', 'sin gluten', 'pago', 'teléfono']
+    if any(keyword in message_lower for keyword in faq_keywords):
+        if await faq_response(update, context, message_lower):
+            return
+    
+    # Ver carrito (QUINTO)
+    if 'carrito' in message_lower or 'mis items' in message_lower:
+        await show_cart_message(update, user_state)
         return
     
     # Si está esperando teléfono para rastrear
