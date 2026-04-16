@@ -344,9 +344,33 @@
 
       // ===== MENSAJES NORMALES =====
 
-      // Saludo
-      if (['hola', 'hi', 'hey', 'buenos', 'buenas'].some(w => lower.includes(w))) {
-        addMessage('👋 ¡Hola! ¿En qué puedo ayudarte?');
+      // Despedidas
+      if (['adiós', 'adios', 'chao', 'ciao', 'hasta luego', 'hasta la vista', 'nos vemos', 'bye'].some(w => lower.includes(w))) {
+        const goodbyes = [
+          '👋 ¡Hasta pronto! Vuelve cuando quieras. 🥖',
+          '😊 ¡Gracias por visitarnos! Espero verte pronto. 🥐',
+          '💛 ¡Que disfrutes! Nos vemos luego. 🍞',
+          '✨ ¡Hasta la próxima! Gracias por tu compra. 🎉',
+          '🙌 ¡Adiós! No olvides que horneamos con amor cada día. 💕'
+        ];
+        const randomGoodbye = goodbyes[Math.floor(Math.random() * goodbyes.length)];
+        addMessage(randomGoodbye);
+        return;
+      }
+
+      // Saludos variados
+      if (['hola', 'hi', 'hey', 'buenos', 'buenas', 'qué tal', 'que tal', 'ey', 'holaaaa', 'holi', 'yooo', 'sup', 'ola'].some(w => lower.includes(w))) {
+        const greetings = [
+          '👋 ¡Hola! ¿Qué te traes hoy? 😊',
+          '🥖 ¡Hola! ¿Qué producto delicioso buscas?',
+          '💛 ¡Hola! Bienvenido a Panadería Milagro 🥐',
+          '😄 ¡Oye! ¿En qué puedo ayudarte?',
+          '🌟 ¡Hola! ¿Tienes hambre de pan artesanal? 🍞',
+          '👨‍🍳 ¡Hola, amigo! Bienvenido a nuestro rincón de pan',
+          '✨ ¡Qué gusto! ¿Qué necesitas hoy?'
+        ];
+        const randomGreeting = greetings[Math.floor(Math.random() * greetings.length)];
+        addMessage(randomGreeting);
         return;
       }
 
