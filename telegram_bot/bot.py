@@ -59,19 +59,182 @@ async def info(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(info_text, parse_mode='Markdown')
 
 # ============================================================================
+# BÚSQUEDA Y DETECCIÓN DE INTENCIÓN
+# ============================================================================
+
+async def search_products_by_name(update: Update, context: ContextTypes.DEFAULT_TYPE, search_text: str):
+    """Buscar productos por nombre"""
+    try:
+        response = requests.get(f'{API_BASE_URL}/api/telegram/products')
+        data = response.json()
+        
+        if not data.get('success'):
+            await update.message.reply_text("❌ Error al buscar productos")
+            return
+        
+        products = data.get('products', [])
+        search_lower = search_text.lower()
+        
+        # Filtrar productos que coincidan con la búsqueda
+        matching_products = [
+            p for p in products 
+            if search_lower in p['name'].lower() or search_lower in p['description'].lower()
+        ]
+        
+        if not matching_products:
+            await update.message.reply_text(
+                f"❌ No encontramos productos con '{search_text}'\n\n"
+                "🛒 Prueba con: Ver Productos"
+            )
+            return
+        
+        # Mostrar productos encontrados
+        product_text = f"🔍 **Resultados para '{search_text}':**\n\n"
+        keyboard = []
+        
+        for i, product in enumerate(matching_products):
+            product_text += f"{i+1}. **{product['name']}** - ${product['price']}\n"
+            product_text += f"   {product['description']}\n\n"
+            keyboard.append([InlineKeyboardButton(f"Añadir {product['name']}", callback_data=f"prod_{product['id']}")])
+        
+        keyboard.append([InlineKeyboardButton("❌ Cancelar", callback_data="cancel")])
+        
+        reply_markup = InlineKeyboardMarkup(keyboard)
+        await update.message.reply_text(product_text, reply_markup=reply_markup, parse_mode='Markdown')
+        
+        # Guardar productos en contexto
+        context.user_data['products'] = {p['id']: p for p in data['products']}
+        
+    except Exception as e:
+        print(f"Error: {e}")
+        await update.message.reply_text("❌ Error al buscar productos")
+
+async def handle_faq(update: Update, context: ContextTypes.DEFAULT_TYPE, question: str):
+    """Responder preguntas frecuentes"""
+    question_lower = question.lower()
+    
+    # FAQ Database
+    faq_responses = {
+        'horario': """
+🕐 **Nuestros Horarios:**
+   📅 Lunes - Viernes: 7:00 AM - 7:00 PM
+   📅 Sábado: 8:00 AM - 6:00 PM
+   📅 Domingo: 8:00 AM - 2:00 PM
+
+¿Necesitas algo más?
+        """,
+        'ubicación': """
+📍 **Nos encuentras en:**
+Calle Principal #123
+
+📞 Teléfono: +1 (555) 123-4567
+
+🗺️ Abierto en horarios especificados
+        """,
+        'entrega': """
+🚚 **Servicio de Entrega:**
+   ✅ Entregas disponibles en zona
+   ✅ Pedido mínimo: $15
+   ✅ Tiempo: 30-45 minutos
+
+📱 Realiza tu pedido en el menú
+        """,
+        'sin gluten': """
+🌾 **Productos sin Gluten:**
+   Contamos con opciones especiales
+   
+📞 Llama para confirmar disponibilidad:
+   +1 (555) 123-4567
+
+¿Quieres ver nuestros productos?
+        """,
+        'precio': """
+💵 **¿Cuál es el precio?**
+
+Nuestros precios varían según el producto.
+Ver en: 🛒 Ver Productos
+
+Todos nuestros panes son frescos y de calidad 🥖
+        """,
+        'pago': """
+💳 **Métodos de Pago:**
+   ✅ Efectivo en tienda
+   ✅ Transferencia bancaria
+   ✅ Tarjeta de crédito/débito
+
+📞 Confirma detalles de pago en checkout
+        """,
+    }
+    
+    # Buscar coincidencias con keywords
+    response_found = False
+    for keyword, response in faq_responses.items():
+        if keyword in question_lower:
+            await update.message.reply_text(response, parse_mode='Markdown')
+            response_found = True
+            break
+    
+    return response_found
+
+async def detect_intent(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str):
+    """Detectar intención del usuario y responder"""
+    text_lower = text.lower()
+    
+    # Palabras clave para búsqueda de productos
+    search_keywords = ['busco', 'quiero', 'tienes', 'tienen', 'busca', 'dame', 'trae', 'dame un']
+    
+    # Palabras clave para preguntas
+    faq_keywords = ['horario', 'hora', 'ubica', 'ubicación', 'dónde', 'dirección', 
+                    'entrega', 'sin gluten', 'precio', 'costo', 'pago', 'teléfono']
+    
+    # Verificar si es una pregunta FAQ
+    for keyword in faq_keywords:
+        if keyword in text_lower:
+            if await handle_faq(update, context, text_lower):
+                return True
+    
+    # Verificar si es una búsqueda de producto
+    for keyword in search_keywords:
+        if keyword in text_lower:
+            # Extraer término de búsqueda
+            search_term = text.replace(keyword, '').strip()
+            if search_term and len(search_term) > 2:
+                await search_products_by_name(update, context, search_term)
+                return True
+    
+    return False
+
+# ============================================================================
 # FLUJO DE PRODUCTOS Y PEDIDOS
 # ============================================================================
 
 async def handle_menu_selection(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Maneja las selecciones del menú principal"""
+    """Maneja las selecciones del menú principal o detecta intención del usuario"""
     text = update.message.text
     
+    # Primero verificar si es una opción del menú
     if text == "🛒 Ver Productos":
         await show_categories(update, context)
     elif text == "📦 Rastrear Pedido":
         await start_tracking(update, context)
     elif text == "ℹ️ Información":
         await info(update, context)
+    else:
+        # Si no es opción del menú, intentar detectar intención
+        intent_found = await detect_intent(update, context, text)
+        
+        if not intent_found:
+            # Si no se detectó intención, mostrar ayuda
+            await update.message.reply_text(
+                "👋 No entiendo muy bien...\n\n"
+                "Puedo ayudarte con:\n"
+                "• 🛒 Ver Productos\n"
+                "• 📦 Rastrear Pedido\n"
+                "• ℹ️ Información\n\n"
+                "O simplemente escriba lo que busca:\n"
+                "Ej: 'Busco pan integral' o '¿Cuál es tu horario?'",
+                parse_mode='Markdown'
+            )
 
 async def show_categories(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Mostrar categorías de productos"""
