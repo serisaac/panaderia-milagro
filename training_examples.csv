@@ -1,0 +1,44 @@
+intent,user_input,bot_response,category
+greetings,Hola,👋 ¡Hola! ¿Qué te traes hoy? 😊,conversational
+greetings,Hey,🥖 ¡Hola! ¿Qué producto delicioso buscas?,conversational
+greetings,Buenos días,💛 ¡Hola! Bienvenido a Panadería Milagro 🥐,conversational
+greetings,Como estás,😄 ¡Oye! ¿En qué puedo ayudarte?,conversational
+greetings,Un gusto,🌟 ¡Hola! ¿Tienes hambre de pan artesanal? 🍞,conversational
+farewell,Adiós,👋 ¡Hasta pronto! Vuelve cuando quieras. 🥖,conversational
+farewell,Chao,😊 ¡Gracias por visitarnos! Espero verte pronto. 🥐,conversational
+farewell,Hasta luego,💛 ¡Que disfrutes! Nos vemos luego. 🍞,conversational
+farewell,Nos vemos,✨ ¡Hasta la próxima! Gracias por tu compra. 🎉,conversational
+thanks,Gracias,😊 ¡De nada! Es un placer servir. 🥖,conversational
+thanks,Muchas gracias,💛 ¡Para eso estamos! Vuelve pronto. 🥐,conversational
+thanks,Thanks,🙌 ¡Con gusto! Siempre es un placer. ✨,conversational
+product_search,Busco croissants,📦 Productos disponibles: 1. Croissant Chocolate - $28,transactional
+product_search,Quiero pan integral,📦 Productos disponibles: Lista completa,transactional
+product_search,Tienes empanadas,📦 Sí! Empanada Cajeta - $24,transactional
+product_search,Cuanto cuesta,📦 Ver lista de precios,transactional
+product_search,Dame un concha,📦 Concha Chocolate - $20,transactional
+add_to_cart,1,✅ Agregado: Producto x1 ($Precio),transactional
+add_to_cart,2x3,✅ Agregado: Producto x3 ($Total),transactional
+add_to_cart,1 x 2,✅ Agregado: Producto x2 ($Total),transactional
+view_cart,Ver carrito,🛒 Tu Carrito: Item1 x Cantidad = $Subtotal,transactional
+view_cart,Mi carrito,🛒 Total de carrito: $XXX,transactional
+view_cart,Resumen,🛒 Resumen de compra,transactional
+make_order,Confirmar,📝 Para procesar: 1️⃣ Tu nombre,transactional
+make_order,Quiero hacer un pedido,📝 Dame tus datos: nombre email teléfono,transactional
+make_order,Checkout,📝 Iniciando proceso de pago,transactional
+track_order,Rastrear mi pedido,📞 Por favor tu teléfono para rastrear,transactional
+track_order,Dónde está mi pedido,📦 Buscando tu pedido...,transactional
+track_order,Seguimiento,📦 Ingresa tu teléfono,transactional
+business_hours,Horario,🕐 Lunes-Viernes: 7AM-7PM | Sábado: 8AM-6PM | Domingo: 8AM-2PM,informational
+business_hours,A qué hora abren,🕐 Abrimos a las 7:00 AM,informational
+business_hours,Cuándo cierran,🕐 Cerramos a las 7:00 PM,informational
+business_hours,Están abiertos,🕐 Sí! Estamos abiertos de 7AM a 7PM,informational
+location,Ubicación,📍 Calle Principal #123 Mazatlán +1 (555) 123-4567,informational
+location,Dónde están,📍 Ubicación: Calle Principal #123,informational
+location,Dirección,📍 Nos encuentras en Calle Principal #123,informational
+location,Cómo llego,📍 Ubicación con teléfono para consultas,informational
+delivery,Entrega,🚚 Entregas en zona | Mínimo: $15 | Tiempo: 30-45 min,informational
+delivery,Envío,🚚 Sí hacemos envíos a domicilio,informational
+delivery,Domicilio,🚚 Servicio de entrega disponible,informational
+payment,Cómo pago,💳 Efectivo | Transferencia | Tarjeta crédito/débito,informational
+payment,Métodos de pago,💳 Aceptamos efectivo transferencia y tarjeta,informational
+payment,Tarjeta,💳 Sí aceptamos tarjeta crédito y débito,informational

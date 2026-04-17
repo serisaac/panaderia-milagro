@@ -1,0 +1,222 @@
+{
+  "metadata": {
+    "project": "Panadería Milagro - Chatbot",
+    "version": "1.0",
+    "creation_date": "2026-04-16",
+    "total_training_examples": 45,
+    "description": "Dataset de entrenamiento para el chatbot conversacional de Panadería Milagro"
+  },
+  "intents": [
+    {
+      "intent": "greetings",
+      "description": "Saludos iniciales del usuario",
+      "training_examples": [
+        "Hola",
+        "Hola qué tal",
+        "Hey",
+        "Buenos días",
+        "Buenas tardes",
+        "Un gusto",
+        "Encantado",
+        "Como estás",
+        "Qué hay",
+        "Holaaaa"
+      ],
+      "bot_responses": [
+        "👋 ¡Hola! ¿Qué te traes hoy? 😊",
+        "🥖 ¡Hola! ¿Qué producto delicioso buscas?",
+        "💛 ¡Hola! Bienvenido a Panadería Milagro 🥐",
+        "😄 ¡Oye! ¿En qué puedo ayudarte?",
+        "🌟 ¡Hola! ¿Tienes hambre de pan artesanal? 🍞"
+      ]
+    },
+    {
+      "intent": "farewell",
+      "description": "Despedidas del usuario",
+      "training_examples": [
+        "Adiós",
+        "Chao",
+        "Hasta luego",
+        "Nos vemos",
+        "Bye",
+        "Cuidate",
+        "Que estés bien",
+        "Hasta la vista"
+      ],
+      "bot_responses": [
+        "👋 ¡Hasta pronto! Vuelve cuando quieras. 🥖",
+        "😊 ¡Gracias por visitarnos! Espero verte pronto. 🥐",
+        "💛 ¡Que disfrutes! Nos vemos luego. 🍞",
+        "✨ ¡Hasta la próxima! Gracias por tu compra. 🎉"
+      ]
+    },
+    {
+      "intent": "product_search",
+      "description": "Búsqueda de productos",
+      "training_examples": [
+        "Busco croissants",
+        "Quiero pan integral",
+        "Tienes empanadas",
+        "Dame un concha",
+        "Trae galletas",
+        "Cuanto cuesta el pan",
+        "Precio de los productos",
+        "Qué productos tienes"
+      ],
+      "bot_responses": [
+        "📦 Productos disponibles:\n\n1. Concha Chocolate - $20\n2. Croissant Chocolate - $28\n3. Empanada Cajeta - $24\n4. Rol Canela - $32\n5. Croissant Mantequilla - $25",
+        "✍️ Escribe el número (1, 2, 3...) para agregar al carrito."
+      ]
+    },
+    {
+      "intent": "add_to_cart",
+      "description": "Agregar productos al carrito",
+      "training_examples": [
+        "1",
+        "2",
+        "1x2",
+        "3 x 1",
+        "quiero 2 croissants"
+      ],
+      "bot_responses": [
+        "✅ Agregado: Producto x Cantidad ($Precio)",
+        "🛒 Carrito: X tipo(s), Y producto(s) total"
+      ]
+    },
+    {
+      "intent": "view_cart",
+      "description": "Ver carrito de compras",
+      "training_examples": [
+        "Ver carrito",
+        "Mi carrito",
+        "Resumen",
+        "Qué llevo"
+      ],
+      "bot_responses": [
+        "🛒 Tu Carrito:\n\n1. Producto x Cantidad = $Subtotal\n\n💰 Total: $XXX"
+      ]
+    },
+    {
+      "intent": "make_order",
+      "description": "Realizar un pedido",
+      "training_examples": [
+        "Quiero hacer un pedido",
+        "Confirmar",
+        "Compra",
+        "Checkout"
+      ],
+      "bot_responses": [
+        "📝 Para procesar tu pedido, necesito:\n\n1️⃣ Tu nombre"
+      ],
+      "process": "nombre → email → teléfono → confirmación"
+    },
+    {
+      "intent": "track_order",
+      "description": "Rastrear pedido existente",
+      "training_examples": [
+        "Rastrear mi pedido",
+        "Dónde está mi pedido",
+        "Estado de mi pedido",
+        "Seguimiento"
+      ],
+      "bot_responses": [
+        "📞 Por favor, escribe tu teléfono para rastrear tu pedido:"
+      ]
+    },
+    {
+      "intent": "business_hours",
+      "description": "Información de horarios",
+      "training_examples": [
+        "Horario",
+        "A qué hora abren",
+        "Cuándo cierran",
+        "Están abiertos"
+      ],
+      "bot_responses": [
+        "🕐 Nuestro Horario:\n📅 Lunes-Viernes: 7:00 AM - 7:00 PM\n📅 Sábado: 8:00 AM - 6:00 PM\n📅 Domingo: 8:00 AM - 2:00 PM"
+      ]
+    },
+    {
+      "intent": "location",
+      "description": "Ubicación de la panadería",
+      "training_examples": [
+        "Ubicación",
+        "Dónde están",
+        "Dirección",
+        "Cómo llego"
+      ],
+      "bot_responses": [
+        "📍 Nos encuentras en:\nCalle Principal #123, Mazatlán\n\n📞 +1 (555) 123-4567"
+      ]
+    },
+    {
+      "intent": "delivery_info",
+      "description": "Información de entrega",
+      "training_examples": [
+        "Entrega",
+        "Envío",
+        "Domicilio",
+        "Traen a casa"
+      ],
+      "bot_responses": [
+        "🚚 Servicio de Entrega:\n✅ Entregas en zona\n✅ Pedido mínimo: $15\n✅ Tiempo: 30-45 minutos"
+      ]
+    },
+    {
+      "intent": "payment_methods",
+      "description": "Métodos de pago",
+      "training_examples": [
+        "Cómo pago",
+        "Métodos de pago",
+        "Aceptan tarjeta",
+        "Pago en efectivo"
+      ],
+      "bot_responses": [
+        "💳 Métodos de Pago:\n✅ Efectivo en tienda\n✅ Transferencia bancaria\n✅ Tarjeta crédito/débito"
+      ]
+    },
+    {
+      "intent": "thanks",
+      "description": "Expresiones de agradecimiento",
+      "training_examples": [
+        "Gracias",
+        "Muchas gracias",
+        "Thanks",
+        "Muy amable",
+        "De verdad gracias"
+      ],
+      "bot_responses": [
+        "😊 ¡De nada! Es un placer servir. 🥖",
+        "💛 ¡Para eso estamos! Vuelve pronto. 🥐",
+        "🙌 ¡Con gusto! Siempre es un placer. ✨"
+      ]
+    }
+  ],
+  "data_statistics": {
+    "total_intents": 12,
+    "total_training_examples": 45,
+    "languages": ["Spanish"],
+    "platforms": ["Web Chat Widget", "Telegram Bot"],
+    "response_types": ["Text", "Emojis", "Structured Data"]
+  },
+  "model_architecture": {
+    "type": "Intent-Based Classification",
+    "method": "Keyword Matching with State Machine",
+    "features": [
+      "Keyword detection",
+      "Conversation state tracking",
+      "User cart management",
+      "API integration",
+      "Database queries"
+    ]
+  },
+  "training_process": {
+    "step_1": "Recopilación de intents de negocio",
+    "step_2": "Definición de ejemplos de entrada para cada intent",
+    "step_3": "Creación de respuestas variadas y contextuales",
+    "step_4": "Implementación de manejo de estado conversacional",
+    "step_5": "Integración con APIs de backend",
+    "step_6": "Testing de conversaciones de flujo completo",
+    "step_7": "Deploy en producción"
+  }
+}
